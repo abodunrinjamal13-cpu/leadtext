@@ -1887,6 +1887,14 @@ class LeadTextApp extends StatefulWidget {
 
 class _LeadTextAppState extends State<LeadTextApp> {
   final AppState state = AppState();
+    @override
+  void initState() {
+    super.initState();
+
+    if (SupabaseService.hasSession) {
+      unawaited(state.bootstrap());
+    }
+  }
 
   @override
   void dispose() {
@@ -2081,17 +2089,24 @@ class RootGate extends StatelessWidget {
   const RootGate({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 250),
-      child: state.signedIn
-          ? const MainScreen(key: ValueKey('main'))
-          : const AuthPage(key: ValueKey('auth')),
-    );
-  }
-}
+Widget build(BuildContext context) {
+  final state = AppScope.of(context);
 
+  return AnimatedSwitcher(
+    duration: const Duration(milliseconds: 250),
+    child: state.loading
+        ? const Scaffold(
+            key: ValueKey('restoring'),
+            body: Center(
+              child: CircularProgressIndicator(),
+            ),
+          )
+        : state.signedIn
+            ? const MainScreen(key: ValueKey('main'))
+            : const AuthPage(key: ValueKey('auth')),
+  );
+}
+}
 // ---------------------------------------------------------------------------
 // Splash screen
 // ---------------------------------------------------------------------------
