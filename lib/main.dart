@@ -9106,6 +9106,89 @@ class WalletPage extends StatelessWidget {
 // More (side-menu style settings)
 // ---------------------------------------------------------------------------
 
+Future<void> showChangePasswordDialog(BuildContext context) async {
+  final currentCtrl = TextEditingController();
+  final newCtrl = TextEditingController();
+  final confirmCtrl = TextEditingController();
+
+  try {
+    final newPassword = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Change Password'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: currentCtrl,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Current password'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: newCtrl,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'New password'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: confirmCtrl,
+              obscureText: true,
+              decoration: const InputDecoration(labelText: 'Confirm new password'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (newCtrl.text.length < 8 ||
+                  newCtrl.text != confirmCtrl.text ||
+                  currentCtrl.text.isEmpty) {
+                showToast(context, 'Check your passwords. Minimum 8 characters.');
+                return;
+              }
+              Navigator.pop(ctx, newCtrl.text);
+            },
+            child: const Text('Change Password'),
+          ),
+        ],
+      ),
+    );
+
+    if (newPassword == null) return;
+
+    final email = SupabaseService.currentUser?.email;
+    if (email == null) throw Exception('Account email not found.');
+
+    await Supabase.instance.client.auth.signInWithPassword(
+      email: email,
+      password: currentCtrl.text,
+    );
+
+    await Supabase.instance.client.auth.updateUser(
+      UserAttributes(password: newPassword),
+    );
+
+    if (context.mounted) {
+      showToast(context, 'Password changed successfully.');
+    }
+  } on AuthException catch (e) {
+    if (context.mounted) showToast(context, e.message);
+  } catch (_) {
+    if (context.mounted) {
+      showToast(context, 'Could not change password. Please try again.');
+    }
+  } finally {
+    currentCtrl.dispose();
+    newCtrl.dispose();
+    confirmCtrl.dispose();
+  }
+}
+
 class MoreTab extends StatelessWidget {
   const MoreTab({super.key});
 
@@ -9226,15 +9309,21 @@ class MoreTab extends StatelessWidget {
                       ),
                       const Divider(),
                     ],
-                    _MenuRow(
-                      icon: Icons.workspace_premium_outlined,
-                      title: 'Subscription',
-                      value: state.subscriptionActive ? 'Active' : 'Inactive',
-                      onTap: () => showSubscriptionSheet(context),
-                    ),
-                  ],
-                ),
-              ),
+                   _MenuRow(
+  icon: Icons.workspace_premium_outlined,
+  title: 'Subscription',
+  value: state.subscriptionActive ? 'Active' : 'Inactive',
+  onTap: () => showSubscriptionSheet(context),
+),
+const Divider(),
+_MenuRow(
+  icon: Icons.lock_outline_rounded,
+  title: 'Change Password',
+  onTap: () => showChangePasswordDialog(context),
+),
+],
+),
+),
               const SizedBox(height: 22),
               const Text('Messaging', style: h2),
               const SizedBox(height: 10),
@@ -9426,12 +9515,12 @@ class MoreTab extends StatelessWidget {
                                   child: const Text('Cancel'),
                                 ),
                                 TextButton(
-                                  onPressed: () {
+                                  onPressed: () async {
                                     Navigator.of(dialogContext)
                                         .pop(); // Close dialog first
                                     Navigator.of(context)
                                         .popUntil((r) => r.isFirst);
-                                    state.signOut();
+                                    await state.signOut();
                                   },
                                   child: const Text('Log out',
                                       style: TextStyle(color: kRed)),
@@ -9818,7 +9907,7 @@ class _EmailProviderPageState extends State<EmailProviderPage> {
               child: const Text('Cancel'),
             ),
             FilledButton(
-              onPressed: () {
+              onPressed: () async {
                 final port = int.tryParse(portController.text.trim());
                 if (hostController.text.trim().isEmpty ||
                     usernameController.text.trim().isEmpty ||
