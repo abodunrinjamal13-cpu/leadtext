@@ -7245,9 +7245,9 @@ final groupName = businessType.isEmpty ? 'Other' : businessType;
 
       batch.add(contact);
 
-      if (batch.length >= 500) {
-        await flush();
-      }
+      if (rowsSeen % 500 == 0) {
+  await flush();
+}
     }
 
     if (columns == null) {
