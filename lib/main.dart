@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:csv/csv.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -267,26 +269,43 @@ extension ChannelX on Channel {
       this == Channel.sms ? Icons.sms_outlined : Icons.mail_outline_rounded;
 }
 
+
 class Contact {
   final String name;
   final String phone;
   final String email;
 
-  /// Name of the group or purchased list this contact belongs to ('' = none).
+  /// Email classification: 'personal' or 'business'.
+  final String emailType;
+
+  /// Email verification status.
+  final String emailStatus;
+  final String emailCheckReason;
+  final DateTime? emailCheckedAt;
+
+  /// Name of the group or purchased list this contact belongs to.
   final String group;
 
-  /// True when [group] is a purchased lead list rather than a plain group.
+  /// True when [group] is a purchased lead list.
   final bool isList;
 
   const Contact({
     required this.name,
     this.phone = '',
     this.email = '',
+    this.emailType = 'personal',
+    this.emailStatus = 'unchecked',
+    this.emailCheckReason = '',
+    this.emailCheckedAt,
     this.group = '',
     this.isList = false,
   });
 
   String get key => phone.isNotEmpty ? phone : email;
+
+  bool get isPersonalEmail => emailType == 'personal';
+
+  bool get isBusinessEmail => emailType == 'business';
 
   String get displayName => name.isNotEmpty ? name : detail;
 
@@ -306,6 +325,7 @@ class Contact {
     return words.take(2).map((w) => w[0].toUpperCase()).join();
   }
 }
+
 
 enum MessageStatus { sent, delivered, read, failed }
 
@@ -881,6 +901,9 @@ class AppState extends ChangeNotifier {
   bool refreshingBalance = false;
 
   final List<Contact> contacts = [];
+  int _contactsServerOffset = 0;
+  bool contactsLoadingMore = false;
+  bool hasMoreContacts = true;
   final List<PurchaseOrder> orders = [];
   final List<LedgerEntry> ledger = [];
 
@@ -895,64 +918,90 @@ class AppState extends ChangeNotifier {
     });
   }
 
-  Future<void> bootstrap() async {
-    final user = SupabaseService.currentUser;
-    if (user == null) return;
+  
+Future<void> bootstrap() async {
+  final user = SupabaseService.currentUser;
+  if (user == null) return;
 
-    loading = true;
-    notifyListeners();
+  debugPrint('========== ACCOUNT DEBUG ==========');
+  debugPrint('AUTH USER ID: ${user.id}');
+  debugPrint('AUTH EMAIL: ${user.email}');
 
+  loading = true;
+  signedIn = true;
+  tab = 0;
+  notifyListeners();
+
+  try {
+    // 1. Load profile.
+    final p = await SupabaseService.fetchProfile();
+
+    userEmail = (p?['email'] as String?) ?? user.email ?? '';
+
+    final fullName = ((p?['full_name'] as String?) ?? '').trim();
+    userName = fullName.isNotEmpty
+        ? fullName
+        : _nameFromEmail(userEmail);
+
+    coins = (p?['coins'] as num?)?.toInt() ?? 0;
+        // Load the first 100 contacts without blocking other account data.
     try {
-      final p = await SupabaseService.fetchProfile();
-
-      userEmail = (p?['email'] as String?) ?? user.email ?? '';
-      final fullName = ((p?['full_name'] as String?) ?? '').trim();
-      userName = fullName.isNotEmpty ? fullName : _nameFromEmail(userEmail);
-      coins = (p?['coins'] as num?)?.toInt() ?? 0;
-
-      final loadedContacts = await SupabaseService.fetchContacts();
-      final loadedCampaigns = await SupabaseService.fetchCampaigns();
-
-      // DEBUG: Check whether campaigns are being loaded from Supabase.
-      debugPrint('========== CAMPAIGN DEBUG ==========');
-      debugPrint('CAMPAIGNS LOADED: ${loadedCampaigns.length}');
-
-      for (final c in loadedCampaigns) {
-        debugPrint('${c.name} | ${c.id} | ${c.status}');
-      }
-
-      debugPrint('====================================');
-
-      final loadedConvos = await SupabaseService.fetchConversations();
+      final loadedContacts = await SupabaseService.fetchContacts(
+        offset: 0,
+        limit: 100,
+      );
 
       contacts
         ..clear()
         ..addAll(loadedContacts);
+        _contactsServerOffset = loadedContacts.length;
+hasMoreContacts = loadedContacts.length == 100;
 
-      campaigns
-        ..clear()
-        ..addAll(loadedCampaigns);
-
-      conversations
-        ..clear()
-        ..addAll(loadedConvos);
-
-      await refreshBilling();
-
-      unawaited(loadTelnyxStatus());
-      unawaited(loadEmailProviderStatus());
-
-      signedIn = true;
-      tab = 0;
-      syncError = null;
-    } catch (e) {
-      debugPrint('Bootstrap failed: $e');
-      syncError = e.toString();
-    } finally {
-      loading = false;
+      debugPrint('CONTACTS LOADED: ${contacts.length}');
       notifyListeners();
+    } catch (e) {
+      debugPrint('CONTACT LOADING ERROR: $e');
     }
+
+    debugPrint('PROFILE FOUND: ${p != null}');
+    debugPrint('SUBSCRIPTION STATUS: ${p?['subscription_status']}');
+    debugPrint('SUBSCRIPTION END: ${p?['current_period_end']}');
+
+    // 2. Load campaigns independently of contacts.
+    final loadedCampaigns = await SupabaseService.fetchCampaigns();
+
+    campaigns
+      ..clear()
+      ..addAll(loadedCampaigns);
+
+    debugPrint('CAMPAIGNS LOADED: ${campaigns.length}');
+
+    // 3. Load conversations.
+    final loadedConvos = await SupabaseService.fetchConversations();
+
+    conversations
+      ..clear()
+      ..addAll(loadedConvos);
+
+    // 4. Refresh subscription and billing.
+    await refreshBilling();
+
+    // 5. Load provider status separately.
+    unawaited(loadTelnyxStatus());
+    unawaited(loadEmailProviderStatus());
+
+    syncError = null;
+    debugPrint('ACCOUNT BOOTSTRAP COMPLETED');
+  } catch (e, stackTrace) {
+    debugPrint('BOOTSTRAP ERROR: $e');
+    debugPrint('STACK TRACE: $stackTrace');
+    syncError = e.toString();
+  } finally {
+    loading = false;
+    notifyListeners();
   }
+}
+
 
   // ---- derived ----
   int get unreadCount => conversations.where((c) => c.unread).length;
@@ -1048,26 +1097,92 @@ class AppState extends ChangeNotifier {
   }
 
   // ---- contacts ----
-  int addContacts(List<Contact> incoming) {
-    final existing = contacts.map((c) => c.key).toSet();
-    final fresh = incoming.where((c) => existing.add(c.key)).toList();
-    contacts.insertAll(0, fresh);
-    notifyListeners();
-    _run(() => SupabaseService.saveContacts(fresh));
-    return fresh.length;
+List<Contact> addContactsLocally(List<Contact> incoming) {
+  final existingEmails = contacts
+      .where((c) => c.email.trim().isNotEmpty)
+      .map((c) => c.email.trim().toLowerCase())
+      .toSet();
+
+  final existingPhones = contacts
+      .where((c) => c.phone.trim().isNotEmpty)
+      .map((c) => c.phone.trim())
+      .toSet();
+
+  final fresh = <Contact>[];
+
+  for (final contact in incoming) {
+    final email = contact.email.trim().toLowerCase();
+    final phone = contact.phone.trim();
+
+    final emailExists =
+        email.isNotEmpty && existingEmails.contains(email);
+    final phoneExists =
+        phone.isNotEmpty && existingPhones.contains(phone);
+
+    if (emailExists || phoneExists) continue;
+
+    fresh.add(contact);
+
+    if (email.isNotEmpty) existingEmails.add(email);
+    if (phone.isNotEmpty) existingPhones.add(phone);
   }
 
-  void removeContact(Contact contact) {
-    contacts.removeWhere((c) => c.key == contact.key);
+  if (fresh.isEmpty) return [];
+
+  contacts.insertAll(0, fresh);
+  notifyListeners();
+
+  return fresh;
+}
+
+int addContacts(List<Contact> incoming) {
+  final fresh = addContactsLocally(incoming);
+
+  if (fresh.isEmpty) return 0;
+
+  _run(() => SupabaseService.saveContacts(fresh));
+
+  return fresh.length;
+}
+
+Future<void> loadMoreContacts() async {
+  if (contactsLoadingMore || !hasMoreContacts) return;
+
+  contactsLoadingMore = true;
+  notifyListeners();
+
+  try {
+    final loadedContacts = await SupabaseService.fetchContacts(
+      offset: _contactsServerOffset,
+      limit: 100,
+    );
+
+    contacts.addAll(loadedContacts);
+
+    _contactsServerOffset += loadedContacts.length;
+    hasMoreContacts = loadedContacts.length == 100;
+
+    debugPrint('TOTAL CONTACTS LOADED: ${contacts.length}');
+  } catch (e) {
+    debugPrint('LOAD MORE CONTACTS ERROR: $e');
+  } finally {
+    contactsLoadingMore = false;
     notifyListeners();
-    _run(() => SupabaseService.deleteContact(contact));
   }
+}
+
+void removeContact(Contact contact) {
+  contacts.removeWhere((c) => c.key == contact.key);
+  notifyListeners();
+  _run(() => SupabaseService.deleteContact(contact));
+}
 
   Future<String?> launchCampaign(
-    Campaign campaign,
-    List<String> addresses, {
-    List<String> emailAccountIds = const [],
-  }) async {
+  Campaign campaign,
+  List<String> addresses, {
+  List<String> emailAccountIds = const [],
+  Map<String, String> recipientNames = const {},
+}) async {
     campaign.status = CampaignStatus.sending;
     campaigns.removeWhere((c) => c.id == campaign.id);
     campaigns.insert(0, campaign);
@@ -1089,8 +1204,14 @@ class AppState extends ChangeNotifier {
                 'message': campaign.message,
                 'from_name': campaign.fromName,
                 'addresses': addresses,
-                'email_account_ids': emailAccountIds,
-                'distribution': 'round_robin',
+                'recipients': addresses.map((address) {
+                 return {
+                 'email': address,
+                 'name': recipientNames[address] ?? '',
+  };
+}).toList(),
+'email_account_ids': emailAccountIds,
+'distribution': 'round_robin',
               }
             : {
                 'action': 'send_campaign',
@@ -1891,9 +2012,13 @@ class _LeadTextAppState extends State<LeadTextApp> {
   void initState() {
     super.initState();
 
-    if (SupabaseService.hasSession) {
-      unawaited(state.bootstrap());
-    }
+    debugPrint('========== APP INIT ==========');
+debugPrint('HAS SESSION: ${SupabaseService.hasSession}');
+
+if (SupabaseService.hasSession) {
+  debugPrint('STARTING BOOTSTRAP');
+  unawaited(state.bootstrap());
+}
   }
 
   @override
@@ -6190,6 +6315,7 @@ class SelectContactsPage extends StatefulWidget {
   State<SelectContactsPage> createState() => _SelectContactsPageState();
 }
 
+
 class _SelectContactsPageState extends State<SelectContactsPage> {
   final searchController = TextEditingController();
   final Set<String> selectedKeys = {};
@@ -6204,17 +6330,24 @@ class _SelectContactsPageState extends State<SelectContactsPage> {
   void _next() {
     final state = AppScope.of(context);
 
-    // The exact list of addresses the campaign will be sent to.
     final addrs = <String>{};
+    final recipientNames = <String, String>{};
+
     for (final c in state.contacts) {
       final addr = widget.draft.channel == Channel.sms ? c.phone : c.email;
       if (addr.isEmpty) continue;
+
       final include = selectIndividual
           ? selectedKeys.contains(c.key)
           : (selectedKeys.contains('__all__') ||
               (c.group.isNotEmpty && selectedKeys.contains(c.group)));
-      if (include) addrs.add(addr);
+
+      if (include) {
+        addrs.add(addr);
+        recipientNames.putIfAbsent(addr, () => c.name.trim());
+      }
     }
+
     final count = addrs.length;
 
     if (count == 0) {
@@ -6232,10 +6365,12 @@ class _SelectContactsPageState extends State<SelectContactsPage> {
           draft: widget.draft,
           recipients: count,
           addresses: addrs.toList(),
+          recipientNames: recipientNames,
         ),
       ),
     );
   }
+
 
   @override
   Widget build(BuildContext context) {
@@ -6505,13 +6640,15 @@ class ReviewSendPage extends StatelessWidget {
   final CampaignDraft draft;
   final int recipients;
   final List<String> addresses;
+  final Map<String, String> recipientNames;
 
   const ReviewSendPage({
-    super.key,
-    required this.draft,
-    required this.recipients,
-    required this.addresses,
-  });
+  super.key,
+  required this.draft,
+  required this.recipients,
+  required this.addresses,
+  required this.recipientNames,
+});
 
   Future<void> _confirmAndSend(BuildContext context) async {
     if (!requireSms(context, draft.channel)) return;
@@ -6582,10 +6719,11 @@ class ReviewSendPage extends StatelessWidget {
       );
 
     final error = await state.launchCampaign(
-      campaign,
-      addresses,
-      emailAccountIds: draft.emailAccountIds,
-    );
+  campaign,
+  addresses,
+  emailAccountIds: draft.emailAccountIds,
+  recipientNames: recipientNames,
+);
     if (error != null) {
       messenger
         ..hideCurrentSnackBar()
@@ -6772,6 +6910,20 @@ class ContactsPage extends StatefulWidget {
 
 class _ContactsPageState extends State<ContactsPage> {
   final searchController = TextEditingController();
+  int _selectedCategory = 0;
+  bool _csvImporting = false;
+bool _csvCancelRequested = false;
+int _csvProcessed = 0;
+int _csvSkipped = 0;
+int _csvImported = 0;
+
+void _cancelCsvImport() {
+  if (!_csvImporting || _csvCancelRequested) return;
+
+  setState(() {
+    _csvCancelRequested = true;
+  });
+}
 
   @override
   void dispose() {
@@ -6806,55 +6958,398 @@ class _ContactsPageState extends State<ContactsPage> {
     );
   }
 
-  void _showAddSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Add contacts', style: h1),
-              const SizedBox(height: 4),
-              const Text('Choose how to bring contacts in.', style: bodyMuted),
-              const SizedBox(height: 14),
-              _OptionTile(
-                icon: Icons.content_paste_rounded,
-                title: 'Paste contacts',
-                subtitle: 'Phone numbers or emails, hundreds at once',
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  _openPaste();
-                },
-              ),
-              const SizedBox(height: 10),
-              _OptionTile(
-                icon: Icons.upload_file_rounded,
-                title: 'Import CSV',
-                subtitle: 'Coming soon',
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  showToast(context, 'CSV import is coming next.');
-                },
-              ),
-              const SizedBox(height: 10),
-              _OptionTile(
-                icon: Icons.table_chart_outlined,
-                title: 'Google Sheets',
-                subtitle: 'Coming soon',
-                onTap: () {
-                  Navigator.of(sheetContext).pop();
-                  showToast(context, 'Google Sheets sync is coming next.');
-                },
-              ),
-            ],
-          ),
+
+
+
+Future<void> _importCsv() async {
+  if (_csvImporting) return;
+
+  final importMode = await showDialog<String>(
+  context: context,
+  builder: (dialogContext) => AlertDialog(
+    title: const Text('What should we import?'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ListTile(
+          leading: const Icon(Icons.email_outlined),
+          title: const Text('Email only'),
+          onTap: () => Navigator.pop(dialogContext, 'email'),
         ),
-      ),
+        ListTile(
+          leading: const Icon(Icons.phone_outlined),
+          title: const Text('Phone only'),
+          onTap: () => Navigator.pop(dialogContext, 'phone'),
+        ),
+        ListTile(
+          leading: const Icon(Icons.contacts_outlined),
+          title: const Text('Both'),
+          onTap: () => Navigator.pop(dialogContext, 'both'),
+        ),
+      ],
+    ),
+  ),
+);
+
+if (importMode == null || !mounted) return;
+
+  final picked = await FilePicker.platform.pickFiles(
+    type: FileType.custom,
+    allowedExtensions: ['csv'],
+    withReadStream: true,
+  );
+
+  if (picked == null || picked.files.isEmpty) return;
+
+  final stream = picked.files.single.readStream;
+
+  if (stream == null) {
+    if (mounted) {
+      showToast(context, 'Could not read this file. Please choose the CSV again.');
+    }
+    return;
+  }
+
+  if (!mounted) return;
+  if (!mounted) return;
+  final state = AppScope.of(context);
+
+  setState(() {
+    _csvImporting = true;
+    _csvCancelRequested = false;
+    _csvProcessed = 0;
+    _csvSkipped = 0;
+    _csvImported = 0;
+  });
+
+  var imported = 0;
+  var skipped = 0;
+  var rowsSeen = 0;
+  var cancelled = false;
+
+  var batch = <Contact>[];
+  final csvListIds = <String, String>{};
+  final batchKeys = <String>{};
+
+
+  String cell(
+    List<dynamic> row,
+    Map<String, int> columns,
+    List<String> names,
+  ) {
+    for (final name in names) {
+      final index = columns[name];
+      if (index != null && index < row.length) {
+        return (row[index] ?? '').toString().trim();
+      }
+    }
+    return '';
+  }
+
+  Future<void> flush() async {
+  if (batch.isEmpty) return;
+
+  final currentBatch = List<Contact>.from(batch);
+
+  // Verify emails in batches of 50.
+  final emails = currentBatch
+      .map((c) => c.email.trim().toLowerCase())
+      .where((e) => e.isNotEmpty)
+      .toSet()
+      .toList();
+
+  final verificationResults = <String, Map<String, dynamic>>{};
+
+  for (var i = 0; i < emails.length; i += 50) {
+    final emailChunk = emails.sublist(
+      i,
+      min(i + 50, emails.length),
+    );
+
+    try {
+      final results = await SupabaseService.verifyEmails(emailChunk);
+
+      for (final result in results) {
+        final email = (result['email'] ?? '')
+            .toString()
+            .trim()
+            .toLowerCase();
+
+        if (email.isNotEmpty) {
+          verificationResults[email] = result;
+        }
+      }
+    } catch (e) {
+      debugPrint('Email verification failed: $e');
+    }
+  }
+
+  // Attach verification results to contacts.
+  final verifiedBatch = currentBatch.map((contact) {
+    if (contact.email.isEmpty) return contact;
+
+    final result =
+        verificationResults[contact.email.trim().toLowerCase()];
+
+    return Contact(
+      name: contact.name,
+      phone: contact.phone,
+      email: contact.email,
+      emailType: contact.emailType,
+      emailStatus: (result?['status'] ?? 'unknown').toString(),
+      emailCheckReason: (result?['reason'] ??
+              'Email verification could not be completed.')
+          .toString(),
+      emailCheckedAt: result != null ? DateTime.now() : null,
+      group: contact.group,
+      isList: contact.isList,
+    );
+  }).toList();
+
+  final fresh = state.addContactsLocally(verifiedBatch);
+  final duplicateCount = currentBatch.length - fresh.length;
+
+  if (fresh.isNotEmpty) {
+  final groupedContacts = <String, List<Contact>>{};
+
+  for (final contact in fresh) {
+    groupedContacts.putIfAbsent(
+      contact.group,
+      () => <Contact>[],
+    ).add(contact);
+  }
+
+  for (final entry in groupedContacts.entries) {
+    final businessType = entry.key;
+
+    final listId = csvListIds[businessType] ??=
+        await SupabaseService.getCsvImportListId(businessType);
+
+    await SupabaseService.saveCsvContacts(
+      entry.value,
+      listId,
     );
   }
+}
+
+  imported += fresh.length;
+  skipped += duplicateCount;
+
+  batch = <Contact>[];
+  batchKeys.clear();
+
+  if (mounted) {
+    setState(() {
+      _csvProcessed = rowsSeen;
+      _csvSkipped = skipped;
+      _csvImported = imported;
+    });
+  }
+}
+
+  try {
+    final rows = stream
+        .transform(utf8.decoder)
+        .transform(csv.decoder);
+
+    Map<String, int>? columns;
+
+    await for (final row in rows) {
+      if (_csvCancelRequested) {
+        cancelled = true;
+        break;
+      }
+
+      if (columns == null) {
+        columns = <String, int>{};
+
+        for (var i = 0; i < row.length; i++) {
+          var heading = (row[i] ?? '').toString().trim().toLowerCase();
+          heading = heading.replaceFirst('\uFEFF', '');
+          columns[heading] = i;
+        }
+
+        
+        final hasEmail = columns.containsKey('email');
+final hasPhone = columns.containsKey('phone') ||
+    columns.containsKey('telephone');
+
+if (importMode == 'email' && !hasEmail) {
+  throw Exception('This CSV has no email column.');
+}
+
+if (importMode == 'phone' && !hasPhone) {
+  throw Exception('This CSV has no phone column.');
+}
+
+if (importMode == 'both' && !hasEmail && !hasPhone) {
+  throw Exception('This CSV has no email or phone column.');
+}
+
+        continue;
+      }
+
+      rowsSeen++;
+      if (rowsSeen % 10 == 0 && mounted) {
+  setState(() {
+    _csvProcessed = rowsSeen;
+    _csvSkipped = skipped;
+    _csvImported = imported;
+  });
+}
+
+      final businessType = cell(
+  row,
+  columns,
+  ['business_type', 'business_category', 'category'],
+);
+final businessName = cell(
+  row,
+  columns,
+  ['business_name', 'company_name', 'company', 'business', 'name'],
+);
+
+final rawEmail = importMode == 'phone'
+    ? ''
+    : cell(row, columns, ['email']).toLowerCase();
+
+final phone = importMode == 'email'
+    ? ''
+    : cell(row, columns, ['phone', 'telephone']);
+
+final email = rawEmail.trim().toLowerCase();
+
+final groupName = businessType.isEmpty ? 'Other' : businessType;
+
+      if (email.isEmpty && phone.isEmpty) {
+        skipped++;
+        continue;
+      }
+
+      if (email.isEmpty && phone.isEmpty) {
+        skipped++;
+        continue;
+      }
+
+      final contact = Contact(
+  name: businessName,
+  email: email,
+  phone: phone,
+  group: groupName,
+);
+
+      if (!batchKeys.add(contact.key)) {
+        skipped++;
+        continue;
+      }
+
+      batch.add(contact);
+
+      if (batch.length >= 500) {
+        await flush();
+      }
+    }
+
+    if (columns == null) {
+      throw Exception('The selected CSV is empty.');
+    }
+
+    cancelled = cancelled || _csvCancelRequested;
+
+    if (!cancelled) {
+      await flush();
+    }
+
+    if (!mounted) return;
+
+    setState(() {
+      _csvImporting = false;
+      _csvCancelRequested = false;
+      _csvProcessed = rowsSeen;
+      _csvSkipped = skipped;
+      _csvImported = imported;
+    });
+
+    if (cancelled) {
+      showToast(
+        context,
+        'Import cancelled. ${formatCount(imported)} contacts saved.',
+      );
+    } else {
+      showToast(
+        context,
+        'Imported ${formatCount(imported)} contacts'
+        '${skipped > 0 ? ' · ${formatCount(skipped)} skipped' : ''}.',
+      );
+    }
+  } catch (e) {
+    if (!mounted) return;
+
+    setState(() {
+      _csvImporting = false;
+      _csvCancelRequested = false;
+      _csvProcessed = rowsSeen;
+      _csvSkipped = skipped;
+      _csvImported = imported;
+    });
+
+    showToast(
+      context,
+      'CSV import stopped after ${formatCount(imported)} saved: ${friendlyError(e)}',
+    );
+  }
+}
+
+
+ void _showAddSheet() {
+  showModalBottomSheet<void>(
+    context: context,
+    builder: (sheetContext) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Add contacts', style: h1),
+            const SizedBox(height: 4),
+            const Text('Choose how to bring contacts in.', style: bodyMuted),
+            const SizedBox(height: 14),
+            _OptionTile(
+              icon: Icons.content_paste_rounded,
+              title: 'Paste contacts',
+              subtitle: 'Phone numbers or emails, hundreds at once',
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                _openPaste();
+              },
+            ),
+            const SizedBox(height: 10),
+            _OptionTile(
+              icon: Icons.upload_file_rounded,
+              title: 'Import business leads (CSV)',
+              subtitle: 'Upload a CSV and organise business records',
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                _importCsv();
+              },
+            ),
+            const SizedBox(height: 10),
+            _OptionTile(
+              icon: Icons.table_chart_outlined,
+              title: 'Google Sheets',
+              subtitle: 'Coming soon',
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                showToast(context, 'Google Sheets sync is coming next.');
+              },
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
 
   @override
   Widget build(BuildContext context) {
@@ -6862,11 +7357,21 @@ class _ContactsPageState extends State<ContactsPage> {
     final query = searchController.text.trim().toLowerCase();
     final digitsQuery = query.replaceAll(RegExp(r'\D'), '');
     final filtered = state.contacts.where((c) {
-      if (query.isEmpty) return true;
-      return c.name.toLowerCase().contains(query) ||
-          c.email.toLowerCase().contains(query) ||
-          (digitsQuery.isNotEmpty && c.phone.contains(digitsQuery));
-    }).toList();
+  final matchesCategory = switch (_selectedCategory) {
+    1 => c.phone.trim().isNotEmpty,
+    2 => c.email.trim().isNotEmpty && c.emailType == 'personal',
+    3 => c.email.trim().isNotEmpty && c.emailType == 'business',
+    _ => true,
+  };
+
+  if (!matchesCategory) return false;
+
+  if (query.isEmpty) return true;
+
+  return c.name.toLowerCase().contains(query) ||
+      c.email.toLowerCase().contains(query) ||
+      (digitsQuery.isNotEmpty && c.phone.contains(digitsQuery));
+}).toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -6909,6 +7414,67 @@ class _ContactsPageState extends State<ContactsPage> {
                 ),
               ),
             ),
+             Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    'All',
+                    'Phone Numbers',
+                    'Personal Emails',
+                    'Business Emails',
+                  ].asMap().entries.map((entry) {
+                    final selected = _selectedCategory == entry.key;
+
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(entry.value),
+                        selected: selected,
+                        onSelected: (_) {
+                          setState(() {
+                            _selectedCategory = entry.key;
+                          });
+                        },
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ),           
+if (_csvImporting)
+  Padding(
+    padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const LinearProgressIndicator(minHeight: 3),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                _csvCancelRequested
+                    ? 'Cancelling import…'
+                    : 'Importing CSV… ${formatCount(_csvProcessed)} processed · '
+                      '${formatCount(_csvImported)} saved · '
+                      '${formatCount(_csvSkipped)} skipped',
+                style: rowSub,
+              ),
+            ),
+            TextButton(
+              onPressed: _csvCancelRequested ? null : _cancelCsvImport,
+              child: Text(
+                _csvCancelRequested ? 'Cancelling' : 'Cancel',
+              ),
+            ),
+          ],
+        ),
+      ],
+    ),
+  ),
+
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
               child: Align(
@@ -6924,6 +7490,7 @@ class _ContactsPageState extends State<ContactsPage> {
                 ),
               ),
             ),
+            
             Expanded(
               child: state.contacts.isEmpty
                   ? EmptyState(
@@ -6934,77 +7501,115 @@ class _ContactsPageState extends State<ContactsPage> {
                       actionLabel: 'Add contacts',
                       onAction: _showAddSheet,
                     )
-                  : filtered.isEmpty
-                      ? const EmptyState(
-                          icon: Icons.search_off_rounded,
-                          title: 'No matches',
-                          message: 'Try a different name, number or email.',
-                        )
-                      : ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-                          itemCount: filtered.length,
-                          separatorBuilder: (_, __) => const Divider(),
-                          itemBuilder: (context, index) {
-                            final contact = filtered[index];
-                            return Dismissible(
-                              key: ValueKey(contact.key),
-                              direction: DismissDirection.endToStart,
-                              onDismissed: (_) {
-                                state.removeContact(contact);
-                                showToast(context, 'Contact removed');
-                              },
-                              background: Container(
-                                alignment: Alignment.centerRight,
-                                padding: const EdgeInsets.only(right: 20),
-                                color: kRed.withValues(alpha: 0.15),
-                                child: const Icon(
-                                  Icons.delete_outline_rounded,
-                                  color: kRed,
-                                ),
-                              ),
-                              child: _ContactRow(
-                                contact: contact,
-                                onDelete: () async {
-                                  final confirmed = await showDialog<bool>(
-                                    context: context,
-                                    builder: (dialogContext) => AlertDialog(
-                                      title: const Text('Delete contact?'),
-                                      content: Text(
-                                        'Remove ${contact.displayName} from your contacts? This cannot be undone.',
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                      itemCount: filtered.isEmpty
+                          ? (state.hasMoreContacts ? 2 : 1)
+                          : filtered.length +
+                              (state.hasMoreContacts ? 1 : 0),
+                      separatorBuilder: (_, __) => const Divider(),
+                      itemBuilder: (context, index) {
+                        if (filtered.isEmpty && index == 0) {
+                          return const Padding(
+                            padding: EdgeInsets.symmetric(vertical: 24),
+                            child: EmptyState(
+                              icon: Icons.search_off_rounded,
+                              title: 'No matches',
+                              message:
+                                  'Try a different name, number or email.',
+                            ),
+                          );
+                        }
+
+                        final isLoadMore = filtered.isEmpty
+                            ? index == 1
+                            : index == filtered.length;
+
+                        if (isLoadMore) {
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 20),
+                            child: Center(
+                              child: state.contactsLoadingMore
+                                  ? const CircularProgressIndicator()
+                                  : TextButton.icon(
+                                      onPressed: state.hasMoreContacts
+                                          ? () => state.loadMoreContacts()
+                                          : null,
+                                      icon: const Icon(
+                                        Icons.expand_more_rounded,
                                       ),
-                                      actions: [
-                                        TextButton(
-                                          onPressed: () =>
-                                              Navigator.of(dialogContext)
-                                                  .pop(false),
-                                          child: const Text('Cancel'),
-                                        ),
-                                        TextButton(
-                                          onPressed: () =>
-                                              Navigator.of(dialogContext)
-                                                  .pop(true),
-                                          child: const Text('Delete',
-                                              style: TextStyle(color: kRed)),
-                                        ),
-                                      ],
+                                      label: const Text('Load more contacts'),
                                     ),
-                                  );
-                                  if (confirmed == true && context.mounted) {
-                                    state.removeContact(contact);
-                                    showToast(context, 'Contact deleted');
-                                  }
-                                },
-                              ),
-                            );
+                            ),
+                          );
+                        }
+
+                        final contact = filtered[index];
+
+                        return Dismissible(
+                          key: ValueKey(contact.key),
+                          direction: DismissDirection.endToStart,
+                          onDismissed: (_) {
+                            state.removeContact(contact);
+                            showToast(context, 'Contact removed');
                           },
-                        ),
+                          background: Container(
+                            alignment: Alignment.centerRight,
+                            padding: const EdgeInsets.only(right: 20),
+                            color: kRed.withValues(alpha: 0.15),
+                            child: const Icon(
+                              Icons.delete_outline_rounded,
+                              color: kRed,
+                            ),
+                          ),
+                          child: _ContactRow(
+                            contact: contact,
+                            onDelete: () async {
+                              final confirmed = await showDialog<bool>(
+                                context: context,
+                                builder: (dialogContext) => AlertDialog(
+                                  title: const Text('Delete contact?'),
+                                  content: Text(
+                                    'Remove ${contact.displayName} from your contacts? This cannot be undone.',
+                                  ),
+                                  actions: [
+                                    TextButton(
+                                      onPressed: () =>
+                                          Navigator.of(dialogContext).pop(false),
+                                      child: const Text('Cancel'),
+                                    ),
+                                    TextButton(
+                                      onPressed: () =>
+                                          Navigator.of(dialogContext).pop(true),
+                                      child: const Text(
+                                        'Delete',
+                                        style: TextStyle(color: kRed),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+
+                              if (confirmed == true && context.mounted) {
+                                state.removeContact(contact);
+                                showToast(context, 'Contact deleted');
+                              }
+                            },
+                          ),
+                        );
+                      },
+                    ),
             ),
+
           ],
         ),
       ),
     );
   }
 }
+
+
+
 
 class _ContactRow extends StatelessWidget {
   final Contact contact;

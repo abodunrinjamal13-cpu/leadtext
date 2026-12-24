@@ -1,5 +1,3 @@
-// Put this file next to main.dart (lib/supabase_service.dart).
-// It is the only place that talks to Supabase tables. AppState calls it.
 
 import 'dart:math';
 
@@ -7,14 +5,15 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'main.dart';
 
-/// Client-side UUID v4, so rows can be created locally with a stable id
-/// and inserted into Supabase later without the id changing.
+/// Client-side UUID v4.
 String newId() {
   final r = Random.secure();
   final b = List<int>.generate(16, (_) => r.nextInt(256));
   b[6] = (b[6] & 0x0f) | 0x40;
   b[8] = (b[8] & 0x3f) | 0x80;
+
   String h(int i) => b[i].toRadixString(16).padLeft(2, '0');
+
   return '${h(0)}${h(1)}${h(2)}${h(3)}-${h(4)}${h(5)}-${h(6)}${h(7)}-'
       '${h(8)}${h(9)}-${h(10)}${h(11)}${h(12)}${h(13)}${h(14)}${h(15)}';
 }
@@ -44,7 +43,7 @@ class SupabaseService {
       password: password,
       data: {'full_name': fullName},
     );
-    // If "Confirm email" is on in Supabase, there is no session yet.
+
     if (res.session == null) {
       throw const AuthException(
         'Account created. Check your email to confirm it, then sign in.',
@@ -56,66 +55,128 @@ class SupabaseService {
     required String email,
     required String password,
   }) async {
-    await _db.auth.signInWithPassword(email: email, password: password);
+    await _db.auth.signInWithPassword(
+      email: email,
+      password: password,
+    );
   }
 
   static Future<void> signOut() => _db.auth.signOut();
 
   // -------------------------------------------------------------------------
-  // Profile (coins + subscription are read-only for the client)
+  // Profile
   // -------------------------------------------------------------------------
 
   static Future<Map<String, dynamic>?> fetchProfile() async {
-    return await _db.from('profiles').select().eq('id', _uid).maybeSingle();
+    return await _db
+        .from('profiles')
+        .select()
+        .eq('id', _uid)
+        .maybeSingle();
   }
 
   static Future<void> updateFullName(String name) async {
-    await _db.from('profiles').update({'full_name': name}).eq('id', _uid);
+    await _db
+        .from('profiles')
+        .update({'full_name': name})
+        .eq('id', _uid);
   }
 
   // -------------------------------------------------------------------------
   // Contacts + lists
   // -------------------------------------------------------------------------
 
-  static Future<List<Contact>> fetchContacts() async {
-    final out = <Contact>[];
-    const page = 1000; // PostgREST returns at most 1000 rows per request
-    var from = 0;
-    while (true) {
-      final rows = await _db
-          .from('contacts')
-          .select(
-            'id, name, phone, email, '
-            'contact_list_members(contact_lists(name, is_purchased))',
-          )
-          .eq('user_id', _uid)
-          .order('created_at', ascending: false)
-          .range(from, from + page - 1);
+  /// Fetches one page of contacts, including their list membership.
+  static Future<List<Contact>> fetchContacts({
+    int offset = 0,
+    int limit = 100,
+  }) async {
+    final rows = await _db
+        .from('contacts')
+        .select(
+          'id, name, phone, email, email_type, '
+          'email_status, email_check_reason, email_checked_at, '
+          'contact_list_members(contact_lists(name, is_purchased))',
+        )
+        .eq('user_id', _uid)
+        .order('created_at', ascending: false)
+        .range(offset, offset + limit - 1);
 
-      for (final r in rows) {
-        var group = '';
-        var isList = false;
-        final members = (r['contact_list_members'] as List?) ?? const [];
-        if (members.isNotEmpty) {
-          final list = (members.first as Map)['contact_lists'] as Map?;
-          group = (list?['name'] as String?) ?? '';
-          isList = list?['is_purchased'] == true;
+    return rows.map<Contact>((r) {
+      final memberships =
+          (r['contact_list_members'] as List?) ?? const [];
+
+      var group = '';
+      var isList = false;
+
+      if (memberships.isNotEmpty) {
+        final membership = Map<String, dynamic>.from(
+          memberships.first as Map,
+        );
+
+        final listData = membership['contact_lists'];
+
+        if (listData is Map) {
+          final list = Map<String, dynamic>.from(listData);
+          group = (list['name'] as String?) ?? '';
+          isList = list['is_purchased'] == true;
         }
-        out.add(Contact(
-          name: (r['name'] as String?) ?? '',
-          phone: (r['phone'] as String?) ?? '',
-          email: (r['email'] as String?) ?? '',
-          group: group,
-          isList: isList,
-        ));
       }
-      if (rows.length < page) break;
-      from += page;
-    }
-    return out;
+
+      return Contact(
+        name: (r['name'] as String?) ?? '',
+        phone: (r['phone'] as String?) ?? '',
+        email: (r['email'] as String?) ?? '',
+        emailType: (r['email_type'] as String?) ?? 'personal',
+        emailStatus: (r['email_status'] as String?) ?? 'unchecked',
+        emailCheckReason: (r['email_check_reason'] as String?) ?? '',
+        emailCheckedAt: r['email_checked_at'] != null
+            ? DateTime.tryParse(r['email_checked_at'].toString())
+            : null,
+        group: group,
+        isList: isList,
+      );
+    }).toList();
   }
 
-  static Future<String> _ensureList(String name, bool isPurchased) async {
+  /// Verifies email addresses using the reusable verify-email Edge Function.
+  /// The function accepts a maximum of 50 addresses per request.
+  /// This method returns results without updating any database table.
+  static Future<List<Map<String, dynamic>>> verifyEmails(
+    List<String> emails,
+  ) async {
+    final uniqueEmails = emails
+        .map((e) => e.trim().toLowerCase())
+        .where((e) => e.isNotEmpty)
+        .toSet()
+        .toList();
+
+    if (uniqueEmails.isEmpty) return [];
+
+    if (uniqueEmails.length > 50) {
+      throw Exception(
+        'Maximum of 50 emails per verification batch.',
+      );
+    }
+
+    final response = await _db.functions.invoke(
+      'verify-email',
+      body: {'emails': uniqueEmails},
+    );
+
+    final data = Map<String, dynamic>.from(response.data as Map);
+
+    final results = (data['results'] as List)
+        .map((item) => Map<String, dynamic>.from(item as Map))
+        .toList();
+
+    return results;
+  }
+
+  static Future<String> _ensureList(
+    String name,
+    bool isPurchased,
+  ) async {
     final existing = await _db
         .from('contact_lists')
         .select('id')
@@ -123,30 +184,42 @@ class SupabaseService {
         .eq('name', name)
         .limit(1)
         .maybeSingle();
-    if (existing != null) return existing['id'] as String;
+
+    if (existing != null) {
+      return existing['id'] as String;
+    }
 
     final created = await _db
         .from('contact_lists')
-        .insert({'user_id': _uid, 'name': name, 'is_purchased': isPurchased})
+        .insert({
+          'user_id': _uid,
+          'name': name,
+          'is_purchased': isPurchased,
+        })
         .select('id')
         .single();
+
     return created['id'] as String;
   }
 
-  /// Inserts contacts (already de-duplicated by AppState) and links them to
-  /// their group/list.
-  static Future<void> saveContacts(List<Contact> contacts) async {
+  static Future<String> getCsvImportListId(String businessType) {
+  return _ensureList('CSV Import - $businessType', false);
+}
+
+  static Future<void> saveCsvContacts(
+    List<Contact> contacts,
+    String listId,
+  ) async {
     if (contacts.isEmpty) return;
+
     final uid = _uid;
 
-    final listIds = <String, String>{};
-    for (final c in contacts) {
-      if (c.group.isEmpty || listIds.containsKey(c.group)) continue;
-      listIds[c.group] = await _ensureList(c.group, c.isList);
-    }
-
     for (var i = 0; i < contacts.length; i += 500) {
-      final chunk = contacts.sublist(i, min(i + 500, contacts.length));
+      final chunk = contacts.sublist(
+        i,
+        min(i + 500, contacts.length),
+      );
+
       final inserted = await _db
           .from('contacts')
           .insert([
@@ -156,6 +229,70 @@ class SupabaseService {
                 'name': c.name.isEmpty ? null : c.name,
                 'phone': c.phone.isEmpty ? null : c.phone,
                 'email': c.email.isEmpty ? null : c.email,
+                'email_type': c.emailType,
+                'email_status': c.emailStatus,
+                'email_check_reason': c.emailCheckReason.isEmpty
+                    ? null
+                    : c.emailCheckReason,
+                'email_checked_at':
+                    c.emailCheckedAt?.toUtc().toIso8601String(),
+              },
+          ])
+          .select('id');
+
+      final members = [
+        for (final r in inserted)
+          {
+            'user_id': uid,
+            'list_id': listId,
+            'contact_id': r['id'],
+          },
+      ];
+
+      if (members.isNotEmpty) {
+        await _db.from('contact_list_members').insert(members);
+      }
+    }
+  }
+
+  /// Saves contacts and their group/list memberships.
+  static Future<void> saveContacts(List<Contact> contacts) async {
+    if (contacts.isEmpty) return;
+
+    final uid = _uid;
+    final listIds = <String, String>{};
+
+    for (final c in contacts) {
+      if (c.group.isEmpty || listIds.containsKey(c.group)) continue;
+
+      listIds[c.group] = await _ensureList(
+        c.group,
+        c.isList,
+      );
+    }
+
+    for (var i = 0; i < contacts.length; i += 1000) {
+      final chunk = contacts.sublist(
+        i,
+        min(i + 1000, contacts.length),
+      );
+
+      final inserted = await _db
+          .from('contacts')
+          .insert([
+            for (final c in chunk)
+              {
+                'user_id': uid,
+                'name': c.name.isEmpty ? null : c.name,
+                'phone': c.phone.isEmpty ? null : c.phone,
+                'email': c.email.isEmpty ? null : c.email,
+                'email_type': c.emailType,
+                'email_status': c.emailStatus,
+                'email_check_reason': c.emailCheckReason.isEmpty
+                    ? null
+                    : c.emailCheckReason,
+                'email_checked_at':
+                    c.emailCheckedAt?.toUtc().toIso8601String(),
               },
           ])
           .select('id, phone, email');
@@ -169,14 +306,24 @@ class SupabaseService {
       };
 
       final members = <Map<String, dynamic>>[];
+
       for (final c in chunk) {
         final listId = listIds[c.group];
         final contactId = idByKey[c.key];
+
         if (listId == null || contactId == null) continue;
-        members.add({'user_id': uid, 'list_id': listId, 'contact_id': contactId});
+
+        members.add({
+          'user_id': uid,
+          'list_id': listId,
+          'contact_id': contactId,
+        });
       }
+
       if (members.isNotEmpty) {
-        await _db.from('contact_list_members').insert(members);
+        await _db
+            .from('contact_list_members')
+            .insert(members);
       }
     }
   }
@@ -185,6 +332,7 @@ class SupabaseService {
     if (c.key.isEmpty) return;
 
     final column = c.phone.isNotEmpty ? 'phone' : 'email';
+
     final rows = await _db
         .from('contacts')
         .select('id')
@@ -195,10 +343,9 @@ class SupabaseService {
         .map((row) => row['id'] as String?)
         .whereType<String>()
         .toList();
+
     if (ids.isEmpty) return;
 
-    // Remove list memberships first so deletion also works when the database
-    // does not have ON DELETE CASCADE configured for contact_list_members.
     await _db
         .from('contact_list_members')
         .delete()
@@ -225,12 +372,10 @@ class SupabaseService {
   static CampaignStatus _campaignStatusIn(String s) => switch (s) {
         'sending' => CampaignStatus.sending,
         'draft' || 'queued' || 'scheduled' => CampaignStatus.queued,
-        _ => CampaignStatus.completed, // sent, partially_failed, failed, cancelled
+        _ => CampaignStatus.completed,
       };
 
   static Future<void> saveCampaign(Campaign c) async {
-    // Upsert makes retrying a campaign safe when the same campaign ID already
-    // exists. It does not create a second campaign row.
     await _db.from('campaigns').upsert({
       'id': c.id,
       'user_id': _uid,
@@ -245,7 +390,10 @@ class SupabaseService {
     }, onConflict: 'id');
   }
 
-  static Future<void> setCampaignStatus(String id, CampaignStatus s) async {
+  static Future<void> setCampaignStatus(
+    String id,
+    CampaignStatus s,
+  ) async {
     await _db
         .from('campaigns')
         .update({'status': _campaignStatusOut(s)})
@@ -253,7 +401,6 @@ class SupabaseService {
         .eq('user_id', _uid);
   }
 
-  /// Persists campaign statistics so they remain available after app refresh.
   static Future<void> updateCampaignStats({
     required String id,
     required int sent,
@@ -292,15 +439,20 @@ class SupabaseService {
           subject: (r['subject'] as String?) ?? '',
           fromName: (r['sender_name'] as String?) ?? '',
           fromEmail: (r['sender_email'] as String?) ?? '',
-          channel: r['channel'] == 'email' ? Channel.email : Channel.sms,
+          channel: r['channel'] == 'email'
+              ? Channel.email
+              : Channel.sms,
           recipients: r['recipients_count'] as int,
-          sentCount: (r['sent_count'] as int?) ?? (r['delivered_count'] as int? ?? 0),
+          sentCount: (r['sent_count'] as int?) ??
+              (r['delivered_count'] as int? ?? 0),
           delivered: (r['delivered_count'] as int?) ?? 0,
           failed: (r['failed_count'] as int?) ?? 0,
           opened: (r['opened_count'] as int?) ?? 0,
           replies: (r['replied_count'] as int?) ?? 0,
           status: _campaignStatusIn(r['status'] as String),
-          createdAt: DateTime.parse(r['created_at'] as String).toLocal(),
+          createdAt: DateTime.parse(
+            r['created_at'] as String,
+          ).toLocal(),
         ),
     ];
   }
@@ -313,7 +465,7 @@ class SupabaseService {
         'read' => MessageStatus.read,
         'delivered' || 'received' => MessageStatus.delivered,
         'failed' => MessageStatus.failed,
-        _ => MessageStatus.sent, // queued, sent
+        _ => MessageStatus.sent,
       };
 
   static Future<List<Conversation>> fetchConversations() async {
@@ -325,17 +477,22 @@ class SupabaseService {
         .limit(200);
 
     final out = <Conversation>[];
+
     for (final r in rows) {
       final raw = ((r['messages'] as List?) ?? const [])
           .cast<Map<String, dynamic>>()
-        ..sort((a, b) =>
-            (a['created_at'] as String).compareTo(b['created_at'] as String));
+        ..sort(
+          (a, b) => (a['created_at'] as String)
+              .compareTo(b['created_at'] as String),
+        );
 
       out.add(Conversation(
         id: r['id'] as String,
         name: (r['name'] as String?) ?? '',
         address: r['address'] as String,
-        channel: r['channel'] == 'email' ? Channel.email : Channel.sms,
+        channel: r['channel'] == 'email'
+            ? Channel.email
+            : Channel.sms,
         campaign: (r['campaigns'] as Map?)?['name'] as String?,
         unread: r['unread'] == true,
         messages: [
@@ -344,20 +501,19 @@ class SupabaseService {
               id: m['id'] as String,
               text: m['text'] as String,
               outbound: m['direction'] == 'outbound',
-              time: DateTime.parse(m['created_at'] as String).toLocal(),
+              time: DateTime.parse(
+                m['created_at'] as String,
+              ).toLocal(),
               status: _msgStatusIn(m['status'] as String),
               isEdited: m['is_edited'] == true,
             ),
         ],
       ));
     }
+
     return out;
   }
 
-  /// Creates the conversation row if it does not exist yet (no-op otherwise),
-  /// then stores the message. Outbound messages start as 'queued'; a backend
-  /// worker (e.g. an Edge Function calling Telnyx) should move them to
-  /// sent/delivered/failed.
   static Future<void> saveOutboundMessage(
     Conversation convo,
     ChatMessage msg,
@@ -368,7 +524,9 @@ class SupabaseService {
         'user_id': _uid,
         'name': convo.name.isEmpty ? null : convo.name,
         'address': convo.address,
-        'channel': convo.channel == Channel.sms ? 'sms' : 'email',
+        'channel': convo.channel == Channel.sms
+            ? 'sms'
+            : 'email',
       },
       onConflict: 'id',
       ignoreDuplicates: true,
@@ -384,19 +542,27 @@ class SupabaseService {
 
     await _db
         .from('conversations')
-        .update({'last_message_at': DateTime.now().toUtc().toIso8601String()})
+        .update({
+          'last_message_at': DateTime.now().toUtc().toIso8601String(),
+        })
         .eq('id', convo.id)
         .eq('user_id', _uid);
   }
 
-  /// Updates the saved message status after the provider send attempt.
-  static Future<void> updateMessageStatus(String id, String status) async {
-    await _db.from('messages').update({
-      'status': status,
-    }).eq('id', id);
+  static Future<void> updateMessageStatus(
+    String id,
+    String status,
+  ) async {
+    await _db
+        .from('messages')
+        .update({'status': status})
+        .eq('id', id);
   }
 
-  static Future<void> updateMessageText(String id, String text) async {
+  static Future<void> updateMessageText(
+    String id,
+    String text,
+  ) async {
     await _db.from('messages').update({
       'text': text,
       'is_edited': true,
@@ -415,7 +581,10 @@ class SupabaseService {
   }) async {
     await _db
         .from('conversations')
-        .update({'name': name, 'address': address})
+        .update({
+          'name': name,
+          'address': address,
+        })
         .eq('id', id)
         .eq('user_id', _uid);
   }
@@ -429,11 +598,15 @@ class SupabaseService {
   }
 
   static Future<void> deleteConversation(String id) async {
-    await _db.from('conversations').delete().eq('id', id).eq('user_id', _uid);
+    await _db
+        .from('conversations')
+        .delete()
+        .eq('id', id)
+        .eq('user_id', _uid);
   }
 
   // -------------------------------------------------------------------------
-  // Email mailboxes (SMTP/IMAP)
+  // Email mailboxes
   // -------------------------------------------------------------------------
 
   static Future<List<Map<String, dynamic>>> fetchEmailMailboxes() async {
@@ -441,15 +614,23 @@ class SupabaseService {
       'email-mailboxes',
       body: {'action': 'list'},
     );
+
     final data = response.data is Map
         ? Map<String, dynamic>.from(response.data as Map)
         : <String, dynamic>{};
-    if (response.status < 200 || response.status >= 300 ||
+
+    if (response.status < 200 ||
+        response.status >= 300 ||
         data['success'] != true) {
-      throw Exception(data['error'] ?? 'Could not load email mailboxes.');
+      throw Exception(
+        data['error'] ?? 'Could not load email mailboxes.',
+      );
     }
+
     final accounts = data['accounts'];
+
     if (accounts is! List) return [];
+
     return accounts
         .whereType<Map>()
         .map((row) => Map<String, dynamic>.from(row))
@@ -463,13 +644,19 @@ class SupabaseService {
       'email-mailboxes',
       body: payload,
     );
+
     final data = response.data is Map
         ? Map<String, dynamic>.from(response.data as Map)
         : <String, dynamic>{};
-    if (response.status < 200 || response.status >= 300 ||
+
+    if (response.status < 200 ||
+        response.status >= 300 ||
         data['success'] != true) {
-      throw Exception(data['error'] ?? 'Email mailbox request failed.');
+      throw Exception(
+        data['error'] ?? 'Email mailbox request failed.',
+      );
     }
+
     return data;
   }
 }
