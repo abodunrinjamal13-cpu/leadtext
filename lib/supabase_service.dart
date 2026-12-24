@@ -24,6 +24,46 @@ class SupabaseService {
   static SupabaseClient get _db => Supabase.instance.client;
 
   static User? get currentUser => _db.auth.currentUser;
+  static Future<({Set<String> emails, Set<String> phones})>
+    findExistingCsvContacts({
+  List<String> emails = const [],
+  List<String> phones = const [],
+}) async {
+  final existingEmails = <String>{};
+  final existingPhones = <String>{};
+
+  for (var i = 0; i < emails.length; i += 100) {
+    final chunk = emails.sublist(i, min(i + 100, emails.length));
+
+    final rows = await _db
+        .from('contacts')
+        .select('email')
+        .eq('user_id', _uid)
+        .inFilter('email', chunk);
+
+    for (final row in rows) {
+      final email = (row['email'] ?? '').toString().trim().toLowerCase();
+      if (email.isNotEmpty) existingEmails.add(email);
+    }
+  }
+
+  for (var i = 0; i < phones.length; i += 100) {
+    final chunk = phones.sublist(i, min(i + 100, phones.length));
+
+    final rows = await _db
+        .from('contacts')
+        .select('phone')
+        .eq('user_id', _uid)
+        .inFilter('phone', chunk);
+
+    for (final row in rows) {
+      final phone = (row['phone'] ?? '').toString().trim();
+      if (phone.isNotEmpty) existingPhones.add(phone);
+    }
+  }
+
+  return (emails: existingEmails, phones: existingPhones);
+}
   static bool get hasSession => _db.auth.currentSession != null;
   static String get _uid => currentUser!.id;
 

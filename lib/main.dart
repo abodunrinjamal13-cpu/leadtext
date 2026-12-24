@@ -1,4 +1,4 @@
-import 'dart:async';
+﻿import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -801,7 +801,7 @@ class LeadFilters {
     this.sort = LeadSort.newest,
   });
 
-  /// Short description used on orders, e.g. "Painters · Texas".
+  /// Short description used on orders, e.g. "Painters Â· Texas".
   String get summary {
     final place = city.isNotEmpty
         ? city
@@ -811,7 +811,7 @@ class LeadFilters {
     return [
       category == kAllCategories ? 'All categories' : category,
       if (place.isNotEmpty) place,
-    ].join(' · ');
+    ].join(' Â· ');
   }
 }
 
@@ -832,7 +832,7 @@ class PurchaseOrder {
     required this.createdAt,
   });
 
-  String get title => '${type.shortLabel} leads · $summary';
+  String get title => '${type.shortLabel} leads Â· $summary';
 }
 
 // ---------------------------------------------------------------------------
@@ -1567,7 +1567,7 @@ void removeContact(Contact contact) {
     ledger.insert(
       0,
       LedgerEntry(
-        title: '${order.title} · $orderId',
+        title: '${order.title} Â· $orderId',
         amount: -cost,
         time: DateTime.now(),
       ),
@@ -3498,7 +3498,7 @@ class _BalanceCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            '≈ ${formatMoney(state.coins.toDouble())} of LeadMarket credit · 1 LC = \$1',
+            'â‰ˆ ${formatMoney(state.coins.toDouble())} of LeadMarket credit Â· 1 LC = \$1',
             style: const TextStyle(color: Colors.white70, fontSize: 12),
           ),
           const SizedBox(height: 18),
@@ -3553,10 +3553,10 @@ class _TelnyxRow extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   !connected
-                      ? 'Not connected · tap to connect'
+                      ? 'Not connected Â· tap to connect'
                       : state.lowBalance
-                          ? 'Running low · add funds in Telnyx'
-                          : '≈ ${formatCount(state.smsLeft)} SMS left',
+                          ? 'Running low Â· add funds in Telnyx'
+                          : 'â‰ˆ ${formatCount(state.smsLeft)} SMS left',
                   style: rowSub,
                 ),
               ],
@@ -3594,7 +3594,7 @@ class _Snapshot extends StatelessWidget {
 
     final sent = state.totalSent;
     final rate =
-        sent == 0 ? '—' : '${(state.totalDelivered / sent * 100).round()}%';
+        sent == 0 ? 'â€”' : '${(state.totalDelivered / sent * 100).round()}%';
 
     return AppCard(
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
@@ -3850,9 +3850,9 @@ class _RecentActivity extends StatelessWidget {
           color: done ? kGreen : kAccentBright,
           title: c.name,
           sub: done
-              ? 'Completed · ${formatCount(c.delivered)} delivered · '
+              ? 'Completed Â· ${formatCount(c.delivered)} delivered Â· '
                   '${formatCount(c.failed)} failed'
-              : 'Sending · ${(c.progress * 100).round()}% of '
+              : 'Sending Â· ${(c.progress * 100).round()}% of '
                   '${formatCount(c.recipients)}',
           time: c.createdAt,
           onTap: () => state.setTab(kTabCampaigns),
@@ -4277,7 +4277,7 @@ class _InboxTabState extends State<InboxTab> {
                 controller: searchController,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  hintText: 'Search conversations…',
+                  hintText: 'Search conversationsâ€¦',
                   prefixIcon: const Icon(Icons.search_rounded, size: 19),
                   suffixIcon: searchController.text.isEmpty
                       ? null
@@ -4987,7 +4987,7 @@ class _ConversationPageState extends State<ConversationPage> {
                             children: [
                               if (m.isEdited) ...[
                                 Text(
-                                  'edited · ',
+                                  'edited Â· ',
                                   style: TextStyle(
                                     fontSize: 10,
                                     fontStyle: FontStyle.italic,
@@ -5039,7 +5039,7 @@ class _ConversationPageState extends State<ConversationPage> {
                       maxLines: 5,
                       textCapitalization: TextCapitalization.sentences,
                       decoration: InputDecoration(
-                        hintText: 'Type a message…',
+                        hintText: 'Type a messageâ€¦',
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 16,
                           vertical: 11,
@@ -5232,7 +5232,7 @@ class _ComposeSheetState extends State<_ComposeSheet> {
               maxLines: 6,
               textCapitalization: TextCapitalization.sentences,
               decoration:
-                  const InputDecoration(hintText: 'Write your message…'),
+                  const InputDecoration(hintText: 'Write your messageâ€¦'),
             ),
             if (error != null) ...[
               const SizedBox(height: 10),
@@ -5379,8 +5379,8 @@ class CampaignCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${campaign.channel.label} · '
-                      '${formatCount(campaign.recipients)} recipients · '
+                      '${campaign.channel.label} Â· '
+                      '${formatCount(campaign.recipients)} recipients Â· '
                       '${longTimeAgo(campaign.createdAt)}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -5474,7 +5474,7 @@ class CampaignDetailsPage extends StatelessWidget {
   const CampaignDetailsPage({super.key, required this.campaign});
 
   String _pct(int part, int whole) =>
-      whole == 0 ? '—' : '${(part / whole * 100).toStringAsFixed(1)}%';
+      whole == 0 ? 'â€”' : '${(part / whole * 100).toStringAsFixed(1)}%';
 
   @override
   Widget build(BuildContext context) {
@@ -5518,7 +5518,7 @@ class CampaignDetailsPage extends StatelessWidget {
                       Text(c.name, style: h2.copyWith(fontSize: 16)),
                       const SizedBox(height: 2),
                       Text(
-                        'Started ${formatDate(c.createdAt)} · '
+                        'Started ${formatDate(c.createdAt)} Â· '
                         '${formatCount(c.recipients)} recipients',
                         style: rowSub,
                       ),
@@ -6060,8 +6060,8 @@ class _NewCampaignPageState extends State<NewCampaignPage> {
                             }),
                             title: Text(mailbox.email, style: rowTitle),
                             subtitle: Text(
-                              '${mailbox.provider.toUpperCase()} · ${mailbox.sentToday}/${mailbox.dailyLimit} sent today'
-                              '${mailbox.isDefault ? ' · Default' : ''}',
+                              '${mailbox.provider.toUpperCase()} Â· ${mailbox.sentToday}/${mailbox.dailyLimit} sent today'
+                              '${mailbox.isDefault ? ' Â· Default' : ''}',
                               style: rowSub,
                             ),
                             controlAffinity: ListTileControlAffinity.leading,
@@ -6111,41 +6111,64 @@ class _NewCampaignPageState extends State<NewCampaignPage> {
                 ),
               ],
             ),
-            const SizedBox(height: 4),
-            TextField(
-              controller: messageController,
-              onChanged: (_) => setState(() {}),
-              minLines: 5,
-              maxLines: 9,
-              keyboardType: TextInputType.multiline,
-              textCapitalization: TextCapitalization.sentences,
-              style: const TextStyle(fontSize: 13, height: 1.5),
-              decoration: const InputDecoration(
-                hintText: 'Hi {{name}}, …',
-                alignLabelWithHint: true,
-              ),
-            ),
-            const SizedBox(height: 4),
             Row(
-              children: [
-                TextButton.icon(
-                  onPressed: _addOptOut,
-                  icon: const Icon(Icons.add_rounded, size: 17),
-                  label: const Text('Add opt-out line'),
-                ),
-                const Spacer(),
-                Text(
-                  isEmail
-                      ? '$length chars'
-                      : '$length/$maxChars · $segments '
-                          '${segments == 1 ? 'segment' : 'segments'}',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    color: !isEmail && length > maxChars ? kAmber : kMuted,
-                  ),
-                ),
-              ],
-            ),
+  children: [
+    TextButton.icon(
+      onPressed: () {
+        final text = messageController.text;
+        final selection = messageController.selection;
+        final start = selection.isValid ? selection.start : text.length;
+        final end = selection.isValid ? selection.end : text.length;
+
+        final updated = text.replaceRange(start, end, '{{name}}');
+        messageController.value = TextEditingValue(
+          text: updated,
+          selection: TextSelection.collapsed(
+            offset: start + '{{name}}'.length,
+          ),
+        );
+        setState(() {});
+      },
+      icon: const Icon(Icons.person_add_alt_1, size: 17),
+      label: const Text('Insert {{name}}'),
+    ),
+  ],
+),
+const SizedBox(height: 4),
+TextField(
+  controller: messageController,
+  onChanged: (_) => setState(() {}),
+  minLines: 5,
+  maxLines: 9,
+  keyboardType: TextInputType.multiline,
+  textCapitalization: TextCapitalization.sentences,
+  style: const TextStyle(fontSize: 13, height: 1.5),
+  decoration: const InputDecoration(
+    hintText: 'Hi {{name}}, …',
+    alignLabelWithHint: true,
+  ),
+),
+const SizedBox(height: 4),
+Row(
+  children: [
+    TextButton.icon(
+      onPressed: _addOptOut,
+      icon: const Icon(Icons.add_rounded, size: 17),
+      label: const Text('Add opt-out line'),
+    ),
+    const Spacer(),
+    Text(
+      isEmail
+          ? '$length chars'
+          : '$length/$maxChars · $segments '
+              '${segments == 1 ? 'segment' : 'segments'}',
+      style: TextStyle(
+        fontSize: 11.5,
+        color: !isEmail && length > maxChars ? kAmber : kMuted,
+      ),
+    ),
+  ],
+),
             _gap(10),
             const FieldLabel('Add contacts'),
             const SizedBox(height: 6),
@@ -6319,13 +6342,22 @@ class SelectContactsPage extends StatefulWidget {
 class _SelectContactsPageState extends State<SelectContactsPage> {
   final searchController = TextEditingController();
   final Set<String> selectedKeys = {};
-  bool selectIndividual = false;
+final Set<String> selectedGroupContactKeys = {};
+final Set<String> expandedGroups = {};
+final Map<String, TextEditingController> groupLimitControllers = {};
+
+bool selectIndividual = false;
 
   @override
-  void dispose() {
-    searchController.dispose();
-    super.dispose();
+void dispose() {
+  searchController.dispose();
+
+  for (final controller in groupLimitControllers.values) {
+    controller.dispose();
   }
+
+  super.dispose();
+}
 
   void _next() {
     final state = AppScope.of(context);
@@ -6338,15 +6370,16 @@ class _SelectContactsPageState extends State<SelectContactsPage> {
       if (addr.isEmpty) continue;
 
       final include = selectIndividual
-          ? selectedKeys.contains(c.key)
-          : (selectedKeys.contains('__all__') ||
-              (c.group.isNotEmpty && selectedKeys.contains(c.group)));
+    ? selectedKeys.contains(c.key)
+    : (selectedKeys.contains('__all__') ||
+        (c.group.isNotEmpty && selectedKeys.contains(c.group)) ||
+        selectedGroupContactKeys.contains(c.key));
 
-      if (include) {
-        addrs.add(addr);
-        recipientNames.putIfAbsent(addr, () => c.name.trim());
-      }
-    }
+if (include) {
+  addrs.add(addr);
+  recipientNames.putIfAbsent(addr, () => c.name.trim());
+}
+}
 
     final count = addrs.length;
 
@@ -6407,9 +6440,10 @@ class _SelectContactsPageState extends State<SelectContactsPage> {
                       labels: const ['Groups/Lists', 'Individual Contacts'],
                       index: selectIndividual ? 1 : 0,
                       onChanged: (i) => setState(() {
-                        selectIndividual = i == 1;
-                        selectedKeys.clear();
-                      }),
+  selectIndividual = i == 1;
+  selectedKeys.clear();
+  selectedGroupContactKeys.clear();
+}),
                     ),
                   ),
                 ],
@@ -6476,42 +6510,43 @@ class _SelectContactsPageState extends State<SelectContactsPage> {
                       ),
                     )
                   : selectIndividual
-                      ? (matchingContacts.isEmpty
-                          ? const EmptyState(
-                              icon: Icons.search_off_rounded,
-                              title: 'No matches',
-                              message: 'Try a different search query.',
-                            )
-                          : ListView.separated(
-                              padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-                              itemCount: matchingContacts.length,
-                              separatorBuilder: (_, __) => const Divider(),
-                              itemBuilder: (context, i) {
-                                final contact = matchingContacts[i];
-                                final on = selectedKeys.contains(contact.key);
-                                return InkWell(
-                                  onTap: () => setState(() {
-                                    if (!selectedKeys.add(contact.key))
-                                      selectedKeys.remove(contact.key);
-                                  }),
-                                  child: Padding(
-                                    padding:
-                                        const EdgeInsets.symmetric(vertical: 8),
-                                    child: Row(
-                                      children: [
-                                        Checkbox(
-                                          value: on,
-                                          onChanged: (_) => setState(() {
-                                            if (!selectedKeys.add(contact.key))
-                                              selectedKeys.remove(contact.key);
-                                          }),
-                                          activeColor: kAccent,
-                                          visualDensity: VisualDensity.compact,
-                                          shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(5),
-                                          ),
-                                        ),
+    ? (matchingContacts.isEmpty
+        ? const EmptyState(
+            icon: Icons.search_off_rounded,
+            title: 'No matches',
+            message: 'Try a different search query.',
+          )
+        : ListView.separated(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+            itemCount: matchingContacts.length,
+            separatorBuilder: (_, __) => const Divider(),
+            itemBuilder: (context, i) {
+              final contact = matchingContacts[i];
+              final on = selectedKeys.contains(contact.key);
+
+              return InkWell(
+                onTap: () => setState(() {
+                  if (!selectedKeys.add(contact.key)) {
+                    selectedKeys.remove(contact.key);
+                  }
+                }),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    children: [
+                      Checkbox(
+                        value: on,
+                        onChanged: (_) => setState(() {
+                          if (!selectedKeys.add(contact.key)) {
+                            selectedKeys.remove(contact.key);
+                          }
+                        }),
+                        activeColor: kAccent,
+                        visualDensity: VisualDensity.compact,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                      ),
                                         const SizedBox(width: 6),
                                         Avatar(
                                             initials: contact.initials,
@@ -6535,78 +6570,207 @@ class _SelectContactsPageState extends State<SelectContactsPage> {
                                 );
                               },
                             ))
-                      : ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-                          itemCount: 1 +
-                              state.groupNames(lists: false).length +
-                              state.groupNames(lists: true).length,
-                          separatorBuilder: (_, __) => const Divider(),
-                          itemBuilder: (context, i) {
-                            final allGroups = [
-                              (
-                                id: '__all__',
-                                title: 'All contacts',
-                                count: state.countFor(null, ch)
-                              ),
-                              for (final g in state.groupNames(lists: false))
-                                (id: g, title: g, count: state.countFor(g, ch)),
-                              for (final g in state.groupNames(lists: true))
-                                (id: g, title: g, count: state.countFor(g, ch)),
-                            ];
-
-                            final visible = allGroups
-                                .where((r) =>
-                                    query.isEmpty ||
-                                    r.title.toLowerCase().contains(query))
-                                .toList();
-
-                            if (i >= visible.length)
-                              return const SizedBox.shrink();
-                            final r = visible[i];
-                            final on = selectedKeys.contains(r.id);
-
-                            return InkWell(
-                              onTap: () => setState(() {
-                                if (!selectedKeys.add(r.id))
-                                  selectedKeys.remove(r.id);
-                              }),
-                              child: Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 10),
-                                child: Row(
-                                  children: [
-                                    Checkbox(
-                                      value: on,
-                                      onChanged: (_) => setState(() {
-                                        if (!selectedKeys.add(r.id))
-                                          selectedKeys.remove(r.id);
-                                      }),
-                                      activeColor: kAccent,
-                                      visualDensity: VisualDensity.compact,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(5),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(r.title, style: rowTitle),
-                                          Text(
-                                              '${formatCount(r.count)} contacts',
-                                              style: rowSub),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
-                        ),
+                      : ListView(
+    padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+    children: [
+      ...(() {
+        final allGroups = [
+          (
+            id: '__all__',
+            title: 'All contacts',
+            count: state.countFor(null, ch),
+            isBusinessGroup: false,
+          ),
+          for (final g in state.groupNames(lists: false))
+            (
+              id: g,
+              title: g,
+              count: state.contacts.where((c) {
+                final hasAddress = ch == Channel.sms
+                    ? c.phone.isNotEmpty
+                    : c.email.isNotEmpty;
+                return !c.isList && c.group == g && hasAddress;
+              }).length,
+              isBusinessGroup: true,
             ),
+          for (final g in state.groupNames(lists: true))
+            (
+              id: g,
+              title: g,
+              count: state.countFor(g, ch),
+              isBusinessGroup: false,
+            ),
+        ];
+
+        final visible = allGroups.where((r) =>
+            query.isEmpty ||
+            r.title.toLowerCase().contains(query));
+
+        return visible.map<Widget>((r) {
+          final on = selectedKeys.contains(r.id);
+          final expanded = expandedGroups.contains(r.id);
+
+          final groupContacts = r.isBusinessGroup
+              ? state.contacts.where((c) {
+                  final hasAddress = ch == Channel.sms
+                      ? c.phone.isNotEmpty
+                      : c.email.isNotEmpty;
+                  return !c.isList && c.group == r.id && hasAddress;
+                }).toList()
+              : <Contact>[];
+
+          final controller = groupLimitControllers.putIfAbsent(
+            r.id,
+            () => TextEditingController(),
+          );
+
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              InkWell(
+                onTap: () => setState(() {
+                  if (r.isBusinessGroup) {
+                    if (!expandedGroups.add(r.id)) {
+                      expandedGroups.remove(r.id);
+                    }
+                  } else {
+                    if (!selectedKeys.add(r.id)) {
+                      selectedKeys.remove(r.id);
+                    }
+                  }
+                }),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  child: Row(
+                    children: [
+                      Checkbox(
+                        value: on,
+                        onChanged: (_) => setState(() {
+                          if (!selectedKeys.add(r.id)) {
+                            selectedKeys.remove(r.id);
+                          }
+                        }),
+                        activeColor: kAccent,
+                        visualDensity: VisualDensity.compact,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(r.title, style: rowTitle),
+                            Text(
+                              '${formatCount(r.count)} contacts',
+                              style: rowSub,
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (r.isBusinessGroup)
+                        Icon(
+                          expanded
+                              ? Icons.keyboard_arrow_up_rounded
+                              : Icons.keyboard_arrow_down_rounded,
+                          color: kMuted,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              if (r.isBusinessGroup && expanded)
+                Padding(
+                  padding: const EdgeInsets.only(left: 42, bottom: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: controller,
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                hintText: 'Number to select',
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          TextButton(
+                            onPressed: () {
+                              final limit =
+                                  int.tryParse(controller.text.trim()) ?? 0;
+
+                              if (limit <= 0) {
+                                showToast(
+                                  context,
+                                  'Enter a valid number.',
+                                );
+                                return;
+                              }
+
+                              setState(() {
+                                selectedGroupContactKeys.removeAll(
+                                  groupContacts.map((c) => c.key),
+                                );
+                                selectedGroupContactKeys.addAll(
+                                  groupContacts
+                                      .take(limit)
+                                      .map((c) => c.key),
+                                );
+                              });
+                            },
+                            child: const Text('Select'),
+                          ),
+                        ],
+                      ),
+                      TextButton(
+                        onPressed: () => setState(() {
+                          final keys =
+                              groupContacts.map((c) => c.key).toSet();
+
+                          if (selectedGroupContactKeys.containsAll(keys)) {
+                            selectedGroupContactKeys.removeAll(keys);
+                          } else {
+                            selectedGroupContactKeys.addAll(keys);
+                          }
+                        }),
+                        child: const Text('Select / deselect all'),
+                      ),
+                      ...groupContacts.map((contact) {
+                        final contactOn =
+                            selectedGroupContactKeys.contains(contact.key);
+
+                        return CheckboxListTile(
+                          value: contactOn,
+                          onChanged: (_) => setState(() {
+                            if (!selectedGroupContactKeys.add(contact.key)) {
+                              selectedGroupContactKeys.remove(contact.key);
+                            }
+                          }),
+                          title: Text(contact.displayName),
+                          subtitle: Text(contact.detail),
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          controlAffinity:
+                              ListTileControlAffinity.leading,
+                          activeColor: kAccent,
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+              const Divider(),
+            ],
+          );
+        }).toList();
+      })(),
+    ],
+  ),
+),
             Container(
               decoration: const BoxDecoration(
                 color: kBg,
@@ -6616,12 +6780,15 @@ class _SelectContactsPageState extends State<SelectContactsPage> {
               child: SizedBox(
                 width: double.infinity,
                 child: FilledButton(
-                  onPressed: selectedKeys.isEmpty ? null : _next,
-                  child: Text(
-                    selectedKeys.isEmpty
-                        ? 'Next'
-                        : 'Next (${selectedKeys.length} selected)',
-                  ),
+                  onPressed: selectedKeys.isEmpty &&
+        selectedGroupContactKeys.isEmpty
+    ? null
+    : _next,
+child: Text(
+  selectedKeys.isEmpty && selectedGroupContactKeys.isEmpty
+      ? 'Next'
+      : 'Next (${selectedKeys.length + selectedGroupContactKeys.length} selected)',
+),
                 ),
               ),
             ),
@@ -6910,12 +7077,18 @@ class ContactsPage extends StatefulWidget {
 
 class _ContactsPageState extends State<ContactsPage> {
   final searchController = TextEditingController();
-  int _selectedCategory = 0;
-  bool _csvImporting = false;
+final Set<String> selectedKeys = {};
+final Set<String> selectedGroupContactKeys = {};
+final Set<String> expandedGroups = {};
+final Map<String, TextEditingController> groupLimitControllers = {};
+
+bool selectIndividual = false;
 bool _csvCancelRequested = false;
 int _csvProcessed = 0;
 int _csvSkipped = 0;
 int _csvImported = 0;
+bool _csvImporting = false;
+int _selectedCategory = 0;
 
 void _cancelCsvImport() {
   if (!_csvImporting || _csvCancelRequested) return;
@@ -6991,65 +7164,230 @@ Future<void> _importCsv() async {
   ),
 );
 
+
 if (importMode == null || !mounted) return;
 
-  final picked = await FilePicker.platform.pickFiles(
-    type: FileType.custom,
-    allowedExtensions: ['csv'],
-    withReadStream: true,
-  );
+final picked = await FilePicker.platform.pickFiles(
+  type: FileType.custom,
+  allowedExtensions: ['csv'],
+  withReadStream: true,
+);
 
-  if (picked == null || picked.files.isEmpty) return;
+if (picked == null || picked.files.isEmpty) return;
 
-  final stream = picked.files.single.readStream;
+final file = picked.files.single;
+final stream = file.readStream;
 
-  if (stream == null) {
-    if (mounted) {
-      showToast(context, 'Could not read this file. Please choose the CSV again.');
-    }
-    return;
+if (stream == null) {
+  if (mounted) {
+    showToast(context, 'Could not read this CSV file.');
+  }
+  return;
+}
+
+// Keep the CSV stream alive so importing can continue after preview.
+final rowIterator = StreamIterator<List<dynamic>>(
+  stream.transform(utf8.decoder).transform(csv.decoder),
+);
+
+final previewRows = <List<dynamic>>[];
+
+try {
+  while (previewRows.length < 21 && await rowIterator.moveNext()) {
+    previewRows.add(List<dynamic>.from(rowIterator.current));
+  }
+} catch (e) {
+  await rowIterator.cancel();
+  if (mounted) {
+    showToast(context, 'Could not preview CSV: ${friendlyError(e)}');
+  }
+  return;
+}
+
+if (!mounted) {
+  await rowIterator.cancel();
+  return;
+}
+
+if (previewRows.isEmpty) {
+  await rowIterator.cancel();
+  if (!mounted) return;
+  showToast(context, 'This CSV file is empty.');
+  return;
+}
+
+final headers = previewRows.first
+    .map((value) => value.toString().trim())
+    .toList();
+
+final previewAccepted = await showDialog<bool>(
+  context: context,
+  builder: (dialogContext) => AlertDialog(
+    title: const Text('Preview CSV'),
+    content: SizedBox(
+      width: double.maxFinite,
+      height: 420,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            file.name,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Showing ${previewRows.length - 1} sample rows. '
+            'The full file will be imported.',
+            style: bodyMuted,
+          ),
+          const SizedBox(height: 12),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SingleChildScrollView(
+                child: DataTable(
+                  headingRowColor: WidgetStateProperty.all(
+                    const Color(0xFFF0F4FA),
+                  ),
+                  columns: [
+                    for (final header in headers)
+                      DataColumn(
+                        label: Text(
+                          header.isEmpty ? '(Unnamed)' : header,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                  ],
+                  rows: [
+                    for (final row in previewRows.skip(1))
+                      DataRow(
+                        cells: [
+                          for (var i = 0; i < headers.length; i++)
+                            DataCell(
+                              SizedBox(
+                                width: 145,
+                                child: Text(
+                                  i < row.length ? row[i].toString() : '',
+                                  overflow: TextOverflow.ellipsis,
+                                  maxLines: 1,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(dialogContext, false),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(dialogContext, true),
+        child: const Text('Import CSV'),
+      ),
+    ],
+  ),
+);
+
+if (previewAccepted != true || !mounted) {
+  await rowIterator.cancel();
+  return;
+}
+
+// Replay the preview rows, then continue reading the same CSV stream.
+Stream<List<dynamic>> allRows() async* {
+  for (final row in previewRows) {
+    yield row;
   }
 
-  if (!mounted) return;
-  if (!mounted) return;
-  final state = AppScope.of(context);
-
-  setState(() {
-    _csvImporting = true;
-    _csvCancelRequested = false;
-    _csvProcessed = 0;
-    _csvSkipped = 0;
-    _csvImported = 0;
-  });
-
-  var imported = 0;
-  var skipped = 0;
-  var rowsSeen = 0;
-  var cancelled = false;
-
-  var batch = <Contact>[];
-  final csvListIds = <String, String>{};
-  final batchKeys = <String>{};
-
-
-  String cell(
-    List<dynamic> row,
-    Map<String, int> columns,
-    List<String> names,
-  ) {
-    for (final name in names) {
-      final index = columns[name];
-      if (index != null && index < row.length) {
-        return (row[index] ?? '').toString().trim();
-      }
-    }
-    return '';
+  while (await rowIterator.moveNext()) {
+    yield rowIterator.current;
   }
+}
 
-  Future<void> flush() async {
+
+final state = AppScope.of(context);
+
+setState(() {
+  _csvImporting = true;
+  _csvCancelRequested = false;
+  _csvProcessed = 0;
+  _csvSkipped = 0;
+  _csvImported = 0;
+});
+
+var imported = 0;
+var skipped = 0;
+var rowsSeen = 0;
+var cancelled = false;
+
+var batch = <Contact>[];
+final csvListIds = <String, String>{};
+final batchKeys = <String>{};
+final importedEmails = <String>{};
+final importedPhones = <String>{};
+
+String cell(
+  List<dynamic> row,
+  Map<String, int> columns,
+  List<String> names,
+) {
+  for (final name in names) {
+    final index = columns[name];
+    if (index != null && index < row.length) {
+      return (row[index] ?? '').toString().trim();
+    }
+  }
+  return '';
+}
+
+Future<void> flush() async {
   if (batch.isEmpty) return;
 
-  final currentBatch = List<Contact>.from(batch);
+  final originalBatchCount = batch.length;
+  var currentBatch = List<Contact>.from(batch);
+
+
+// Check the database for contacts that already exist.
+final emailsToCheck = currentBatch
+    .map((c) => c.email.trim().toLowerCase())
+    .where((e) => e.isNotEmpty)
+    .toSet()
+    .toList();
+
+final phonesToCheck = currentBatch
+    .map((c) => c.phone.trim())
+    .where((p) => p.isNotEmpty)
+    .toSet()
+    .toList();
+
+final existingContacts =
+    await SupabaseService.findExistingCsvContacts(
+  emails: emailsToCheck,
+  phones: phonesToCheck,
+);
+
+currentBatch = currentBatch.where((contact) {
+  final email = contact.email.trim().toLowerCase();
+  final phone = contact.phone.trim();
+
+  final emailExists =
+      email.isNotEmpty && existingContacts.emails.contains(email);
+
+  final phoneExists =
+      phone.isNotEmpty && existingContacts.phones.contains(phone);
+
+  return !emailExists && !phoneExists;
+}).toList();
 
   // Verify emails in batches of 50.
   final emails = currentBatch
@@ -7107,7 +7445,7 @@ if (importMode == null || !mounted) return;
   }).toList();
 
   final fresh = state.addContactsLocally(verifiedBatch);
-  final duplicateCount = currentBatch.length - fresh.length;
+  final duplicateCount = originalBatchCount - fresh.length;
 
   if (fresh.isNotEmpty) {
   final groupedContacts = <String, List<Contact>>{};
@@ -7148,9 +7486,7 @@ if (importMode == null || !mounted) return;
 }
 
   try {
-    final rows = stream
-        .transform(utf8.decoder)
-        .transform(csv.decoder);
+    final rows = allRows();
 
     Map<String, int>? columns;
 
@@ -7238,12 +7574,23 @@ final groupName = businessType.isEmpty ? 'Other' : businessType;
   group: groupName,
 );
 
-      if (!batchKeys.add(contact.key)) {
-        skipped++;
-        continue;
-      }
+      final normalizedEmail = contact.email.trim().toLowerCase();
+final normalizedPhone = contact.phone.trim();
 
-      batch.add(contact);
+final duplicateEmail = normalizedEmail.isNotEmpty &&
+    !importedEmails.add(normalizedEmail);
+
+final duplicatePhone = normalizedPhone.isNotEmpty &&
+    !importedPhones.add(normalizedPhone);
+
+final duplicateInCsv = duplicateEmail || duplicatePhone;
+
+if (duplicateInCsv || !batchKeys.add(contact.key)) {
+  skipped++;
+  continue;
+}
+
+batch.add(contact);
 
       if (rowsSeen % 500 == 0) {
   await flush();
@@ -7279,7 +7626,7 @@ final groupName = businessType.isEmpty ? 'Other' : businessType;
       showToast(
         context,
         'Imported ${formatCount(imported)} contacts'
-        '${skipped > 0 ? ' · ${formatCount(skipped)} skipped' : ''}.',
+        '${skipped > 0 ? ' Â· ${formatCount(skipped)} skipped' : ''}.',
       );
     }
   } catch (e) {
@@ -7456,9 +7803,9 @@ if (_csvImporting)
             Expanded(
               child: Text(
                 _csvCancelRequested
-                    ? 'Cancelling import…'
-                    : 'Importing CSV… ${formatCount(_csvProcessed)} processed · '
-                      '${formatCount(_csvImported)} saved · '
+                    ? 'Cancelling importâ€¦'
+                    : 'Importing CSVâ€¦ ${formatCount(_csvProcessed)} processed Â· '
+                      '${formatCount(_csvImported)} saved Â· '
                       '${formatCount(_csvSkipped)} skipped',
                 style: rowSub,
               ),
@@ -7774,7 +8121,7 @@ class _PasteContactsPageState extends State<PasteContactsPage> {
             '${result.duplicates == 1 ? 'duplicate' : 'duplicates'} skipped',
       if (result.invalid > 0) '${formatCount(result.invalid)} invalid skipped',
     ];
-    return parts.isEmpty ? 'All entries look good.' : parts.join(' · ');
+    return parts.isEmpty ? 'All entries look good.' : parts.join(' Â· ');
   }
 
   @override
@@ -7873,7 +8220,7 @@ class _PasteContactsPageState extends State<PasteContactsPage> {
                         children: [
                           Expanded(
                             child: Text(
-                              contact.name.isEmpty ? '—' : contact.name,
+                              contact.name.isEmpty ? 'â€”' : contact.name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
@@ -8115,14 +8462,14 @@ int leadCoinsFor(ContactType type, int quantity) =>
 
 String maskPhone(String phone) {
   if (phone.length < 8) return phone;
-  return '${phone.substring(0, phone.length - 7)} ••• '
+  return '${phone.substring(0, phone.length - 7)} â€¢â€¢â€¢ '
       '${phone.substring(phone.length - 4)}';
 }
 
 String maskEmail(String email) {
   final at = email.indexOf('@');
   if (at < 2) return email;
-  return '${email[0]}•••${email.substring(at)}';
+  return '${email[0]}â€¢â€¢â€¢${email.substring(at)}';
 }
 
 Future<void> importOrder(BuildContext context, PurchaseOrder order) async {
@@ -8378,7 +8725,7 @@ class _LeadMarketTabState extends State<LeadMarketTab> {
                                   ? 'Your purchased leads will appear here'
                                   : '${orders.length} '
                                       '${orders.length == 1 ? 'purchase' : 'purchases'}'
-                                      ' · ${formatCount(totalLeads)} leads',
+                                      ' Â· ${formatCount(totalLeads)} leads',
                               style: rowSub,
                             ),
                           ],
@@ -8970,7 +9317,7 @@ class _LeadPreviewTile extends StatelessWidget {
                     style: rowTitle,
                   ),
                   const SizedBox(height: 2),
-                  Text('${lead.contactName} · ${lead.jobTitle}', style: rowSub),
+                  Text('${lead.contactName} Â· ${lead.jobTitle}', style: rowSub),
                   const SizedBox(height: 4),
                   if (type.needsPhone && lead.hasPhone)
                     Text(
@@ -8984,7 +9331,7 @@ class _LeadPreviewTile extends StatelessWidget {
                     ),
                   const SizedBox(height: 4),
                   Text(
-                    '${lead.location} · ${lead.category}',
+                    '${lead.location} Â· ${lead.category}',
                     style: const TextStyle(fontSize: 10.5, color: kFaint),
                   ),
                 ],
@@ -9144,7 +9491,7 @@ class _BuySheetState extends State<_BuySheet> {
             const Text('How many leads?', style: h1),
             const SizedBox(height: 4),
             Text(
-              '${widget.type.label} · ${formatCount(widget.available)} available',
+              '${widget.type.label} Â· ${formatCount(widget.available)} available',
               style: bodyMuted,
             ),
             const SizedBox(height: 14),
@@ -9207,7 +9554,7 @@ class _BuySheetState extends State<_BuySheet> {
                       );
                     },
               child: Text(
-                  enough ? 'Buy · ${formatCoins(cost)}' : 'Top up balance'),
+                  enough ? 'Buy Â· ${formatCoins(cost)}' : 'Top up balance'),
             ),
           ],
         ),
@@ -9345,7 +9692,7 @@ class MyLeadsPage extends StatelessWidget {
                               Text(order.title, style: rowTitle),
                               const SizedBox(height: 2),
                               Text(
-                                '${order.id} · ${formatDate(order.createdAt)} · '
+                                '${order.id} Â· ${formatDate(order.createdAt)} Â· '
                                 '${formatCount(order.leads.length)} leads',
                                 style: rowSub,
                               ),
@@ -9483,7 +9830,7 @@ class _LeadRow extends StatelessWidget {
               children: [
                 Text(lead.contactName, style: rowTitle),
                 const SizedBox(height: 2),
-                Text('${lead.jobTitle} · ${lead.company}', style: rowSub),
+                Text('${lead.jobTitle} Â· ${lead.company}', style: rowSub),
                 const SizedBox(height: 3),
                 if (type.needsPhone && lead.hasPhone)
                   Text(
@@ -9494,7 +9841,7 @@ class _LeadRow extends StatelessWidget {
                   Text(lead.email, style: contactStyle),
                 const SizedBox(height: 2),
                 Text(
-                  '${lead.location} · ${lead.category}',
+                  '${lead.location} Â· ${lead.category}',
                   style: const TextStyle(fontSize: 10.5, color: kFaint),
                 ),
               ],
@@ -9995,7 +10342,7 @@ _MenuRow(
                                     !connected
                                         ? 'Connect Telnyx to see it'
                                         : state.lowBalance
-                                            ? 'Running low · add funds in Telnyx'
+                                            ? 'Running low Â· add funds in Telnyx'
                                             : checked == null
                                                 ? 'Not checked yet'
                                                 : 'Checked ${longTimeAgo(checked)}',
@@ -10007,7 +10354,7 @@ _MenuRow(
                             Text(
                               connected
                                   ? formatMoney(state.telnyxBalance)
-                                  : '—',
+                                  : 'â€”',
                               style: TextStyle(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
@@ -10168,7 +10515,7 @@ _MenuRow(
               const SizedBox(height: 22),
               const Center(
                 child: Text(
-                  'LeadText · A JML Product · v1.0.0',
+                  'LeadText Â· A JML Product Â· v1.0.0',
                   style: TextStyle(fontSize: 11.5, color: kFaint),
                 ),
               ),
@@ -10268,8 +10615,8 @@ class TelnyxBalanceCard extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            '≈ ${formatCount(state.smsLeft)} SMS'
-            '${checked == null ? '' : ' · checked ${longTimeAgo(checked)}'}',
+            'â‰ˆ ${formatCount(state.smsLeft)} SMS'
+            '${checked == null ? '' : ' Â· checked ${longTimeAgo(checked)}'}',
             style: rowSub,
           ),
           if (state.lowBalance) ...[
@@ -10631,7 +10978,7 @@ class _EmailProviderPageState extends State<EmailProviderPage> {
                                 children: [
                                   Text(mailbox.email, style: rowTitle),
                                   Text(
-                                    '${mailbox.provider.toUpperCase()} · ${mailbox.sentToday}/${mailbox.dailyLimit} sent today',
+                                    '${mailbox.provider.toUpperCase()} Â· ${mailbox.sentToday}/${mailbox.dailyLimit} sent today',
                                     style: rowSub,
                                   ),
                                 ],
@@ -10717,7 +11064,7 @@ class _EmailProviderPageState extends State<EmailProviderPage> {
                     ],
                   ),
                   const Text(
-                    'Use the server details supplied by your mailbox provider. Credentials are sent to LeadText’s backend for encrypted storage, never saved in this Flutter screen.',
+                    'Use the server details supplied by your mailbox provider. Credentials are sent to LeadTextâ€™s backend for encrypted storage, never saved in this Flutter screen.',
                     style: bodyMuted,
                   ),
                   const SizedBox(height: 16),
@@ -10749,7 +11096,7 @@ class _EmailProviderPageState extends State<EmailProviderPage> {
                             : Icons.visibility_off_outlined),
                       )),
                   const SizedBox(height: 18),
-                  const Text('Incoming mail (IMAP) — optional', style: h2),
+                  const Text('Incoming mail (IMAP) â€” optional', style: h2),
                   const SizedBox(height: 6),
                   const Text(
                     'Only needed to receive replies. Leave these fields blank for SMTP-only sending or testing.',
@@ -10904,7 +11251,7 @@ class _TwilioPageState extends State<TwilioPage> {
                 TextField(
                   controller: accountSidController,
                   autocorrect: false,
-                  decoration: const InputDecoration(hintText: 'AC…'),
+                  decoration: const InputDecoration(hintText: 'ACâ€¦'),
                 ),
                 const SizedBox(height: 14),
                 const FieldLabel('Auth Token'),
@@ -11201,7 +11548,7 @@ class _TelnyxPageState extends State<TelnyxPage> {
                       obscureText: true,
                       autocorrect: false,
                       enableSuggestions: false,
-                      decoration: const InputDecoration(hintText: 'KEY…'),
+                      decoration: const InputDecoration(hintText: 'KEYâ€¦'),
                     ),
                     const SizedBox(height: 14),
                     const FieldLabel('SMS sending number'),
@@ -11279,7 +11626,7 @@ class _TelnyxPageState extends State<TelnyxPage> {
                 children: [
                   InfoBullet(
                     icon: Icons.vpn_key_outlined,
-                    text: 'In the Telnyx portal create an API key (Auth → API '
+                    text: 'In the Telnyx portal create an API key (Auth â†’ API '
                         'Keys). It starts with "KEY".',
                   ),
                   SizedBox(height: 14),
@@ -11323,7 +11670,7 @@ class _TelnyxPageState extends State<TelnyxPage> {
 /// Must match SUBSCRIPTION_PRICE_NGN in the initialize-payment Edge Function.
 const int kSubscriptionPriceNgn = 35000;
 
-String formatNaira(int n) => '₦${formatCount(n)}';
+String formatNaira(int n) => 'â‚¦${formatCount(n)}';
 
 /// The only entry point to the subscription card. Used by the welcome prompt,
 /// the "Subscription inactive" badge, the More tab and blocked actions.
@@ -11495,7 +11842,7 @@ class _SubscriptionPageState extends State<SubscriptionPage> {
                 : Text(
                     active
                         ? 'Renew for another month'
-                        : 'Subscribe · ${formatNaira(kSubscriptionPriceNgn)} / month',
+                        : 'Subscribe Â· ${formatNaira(kSubscriptionPriceNgn)} / month',
                   ),
           ),
         ],
@@ -11643,3 +11990,6 @@ Future<bool> startLeadTextSubscription(BuildContext context) async {
     return false;
   }
 }
+
+
+
