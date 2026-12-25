@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -461,6 +461,7 @@ class CampaignDraft {
 }
 
 class MessageTemplate {
+  final String? id;
   final String name;
   final String blurb;
   final Channel channel;
@@ -469,6 +470,7 @@ class MessageTemplate {
   final IconData icon;
 
   const MessageTemplate({
+    this.id,
     required this.name,
     required this.blurb,
     required this.channel,
@@ -477,7 +479,6 @@ class MessageTemplate {
     this.icon = Icons.chat_bubble_outline_rounded,
   });
 }
-
 const List<MessageTemplate> kTemplates = [
   MessageTemplate(
     name: 'Website outreach',
@@ -908,7 +909,28 @@ class AppState extends ChangeNotifier {
   final List<LedgerEntry> ledger = [];
 
   final List<Campaign> campaigns = [];
-  final List<Conversation> conversations = [];
+final List<Conversation> conversations = [];
+final List<MessageTemplate> savedTemplates = [];
+  Future<void> loadSavedTemplates() async {
+    try {
+      final rows = await SupabaseService.fetchMessageTemplates();
+
+      savedTemplates
+        ..clear()
+        ..addAll(rows.map((row) => MessageTemplate(
+          id: row['id']?.toString(),
+          name: row['name']?.toString() ?? '',
+          blurb: row['blurb']?.toString() ?? '',
+          channel: row['channel'] == 'email' ? Channel.email : Channel.sms,
+          subject: row['subject']?.toString() ?? '',
+          body: row['body']?.toString() ?? '',
+        )));
+
+      notifyListeners();
+    } catch (e) {
+      debugPrint('SAVED TEMPLATES LOAD ERROR: $e');
+    }
+  }
 
   void _run(Future<void> Function() job) {
     job().catchError((Object e) {
@@ -975,6 +997,8 @@ hasMoreContacts = loadedContacts.length == 100;
       ..addAll(loadedCampaigns);
 
     debugPrint('CAMPAIGNS LOADED: ${campaigns.length}');
+    // Load custom message templates.
+    await loadSavedTemplates();
 
     // 3. Load conversations.
     final loadedConvos = await SupabaseService.fetchConversations();
@@ -6227,13 +6251,195 @@ class _TemplatesPageState extends State<TemplatesPage> {
   late Channel channel = widget.initial;
   MessageTemplate? selected;
 
+  Future<void> _openEditor([MessageTemplate? template]) async {
+    final state = AppScope.of(context);
+    final nameController = TextEditingController(text: template?.name ?? '');
+    final blurbController = TextEditingController(text: template?.blurb ?? '');
+    final subjectController = TextEditingController(text: template?.subject ?? '');
+    final bodyController = TextEditingController(text: template?.body ?? '');
+    Channel editorChannel = template?.channel ?? channel;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: Text(template == null ? 'New template' : 'Edit template'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DropdownButtonFormField<Channel>(
+                  initialValue: editorChannel,
+                  decoration: const InputDecoration(labelText: 'Channel'),
+                  items: const [
+                    DropdownMenuItem(
+                      value: Channel.sms,
+                      child: Text('SMS'),
+                    ),
+                    DropdownMenuItem(
+                      value: Channel.email,
+                      child: Text('Email'),
+                    ),
+                  ],
+                  onChanged: (value) {
+                    if (value != null) {
+                      setDialogState(() => editorChannel = value);
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: nameController,
+                  decoration: const InputDecoration(labelText: 'Template name'),
+                  textCapitalization: TextCapitalization.sentences,
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: blurbController,
+                  decoration: const InputDecoration(
+                    labelText: 'Short description',
+                  ),
+                ),
+                if (editorChannel == Channel.email) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: subjectController,
+                    decoration: const InputDecoration(labelText: 'Email subject'),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                TextField(
+                  controller: bodyController,
+                  minLines: 5,
+                  maxLines: 9,
+                  decoration: const InputDecoration(
+                    labelText: 'Message',
+                    alignLabelWithHint: true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final name = nameController.text.trim();
+                final body = bodyController.text.trim();
+
+                if (name.isEmpty || body.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Enter a template name and message.'),
+                    ),
+                  );
+                  return;
+                }
+
+                try {
+                  await SupabaseService.saveMessageTemplate(
+                    id: template?.id,
+                    name: name,
+                    blurb: blurbController.text.trim(),
+                    channel: editorChannel == Channel.email ? 'email' : 'sms',
+                    subject: subjectController.text.trim(),
+                    body: body,
+                  );
+
+                  await state.loadSavedTemplates();
+
+                  if (dialogContext.mounted) {
+                    Navigator.pop(dialogContext);
+                  }
+                  if (mounted) {
+                    setState(() {
+                      channel = editorChannel;
+                      selected = null;
+                    });
+                  }
+                } catch (e) {
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('Could not save template: $e')),
+                    );
+                  }
+                }
+              },
+              child: const Text('Save template'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    nameController.dispose();
+    blurbController.dispose();
+    subjectController.dispose();
+    bodyController.dispose();
+  }
+
+  Future<void> _deleteTemplate(MessageTemplate template) async {
+    final state = AppScope.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete template?'),
+        content: Text('Delete "${template.name}"? This cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || template.id == null) return;
+
+    try {
+      await SupabaseService.deleteMessageTemplate(template.id!);
+      await state.loadSavedTemplates();
+
+      if (mounted) {
+        setState(() {
+          if (selected?.id == template.id) selected = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not delete template: $e')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final items = kTemplates.where((t) => t.channel == channel).toList();
+    final state = AppScope.of(context);
+    final builtInItems =
+        kTemplates.where((t) => t.channel == channel).toList();
+    final savedItems =
+        state.savedTemplates.where((t) => t.channel == channel).toList();
+    final items = [...builtInItems, ...savedItems];
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Templates'),
+        actions: [
+          IconButton(
+            tooltip: 'Create template',
+            onPressed: () => _openEditor(),
+            icon: const Icon(Icons.add_rounded),
+          ),
+        ],
         bottom: const PreferredSize(
           preferredSize: Size.fromHeight(1),
           child: Divider(height: 1),
@@ -6254,55 +6460,92 @@ class _TemplatesPageState extends State<TemplatesPage> {
               ),
             ),
             Expanded(
-              child: ListView.separated(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                itemCount: items.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (context, i) {
-                  final t = items[i];
-                  final isSel = identical(selected, t);
-                  return Material(
-                    color: kSurface,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                      side: BorderSide(
-                        color: isSel ? kAccentBright : kLine,
-                        width: isSel ? 1.4 : 1,
-                      ),
-                    ),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: () => setState(() => selected = t),
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Row(
-                          children: [
-                            IconBadge(icon: t.icon, size: 38),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
+              child: items.isEmpty
+                  ? const Center(child: Text('No templates yet. Create one with +.'))
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+                      itemCount: items.length,
+                      separatorBuilder: (_, __) =>
+                          const SizedBox(height: 10),
+                      itemBuilder: (context, i) {
+                        final t = items[i];
+                        final isCustom = t.id != null;
+                        final isSel = identical(selected, t);
+
+                        return Material(
+                          color: kSurface,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            side: BorderSide(
+                              color: isSel ? kAccentBright : kLine,
+                              width: isSel ? 1.4 : 1,
+                            ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: () => setState(() => selected = t),
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Row(
                                 children: [
-                                  Text(t.name, style: rowTitle),
-                                  const SizedBox(height: 2),
-                                  Text(t.blurb, style: rowSub),
+                                  IconBadge(
+                                    icon: t.icon,
+                                    size: 38,
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(t.name, style: rowTitle),
+                                        const SizedBox(height: 2),
+                                        Text(t.blurb, style: rowSub),
+                                        if (isCustom)
+                                          const Text(
+                                            'My template',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: kAccentBright,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (isCustom) ...[
+                                    IconButton(
+                                      tooltip: 'Edit',
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () => _openEditor(t),
+                                      icon: const Icon(
+                                        Icons.edit_outlined,
+                                        size: 19,
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Delete',
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () => _deleteTemplate(t),
+                                      icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 19,
+                                      ),
+                                    ),
+                                  ],
+                                  Icon(
+                                    isSel
+                                        ? Icons.check_circle_rounded
+                                        : Icons.chevron_right_rounded,
+                                    color: isSel ? kAccentBright : kFaint,
+                                    size: 20,
+                                  ),
                                 ],
                               ),
                             ),
-                            Icon(
-                              isSel
-                                  ? Icons.check_circle_rounded
-                                  : Icons.chevron_right_rounded,
-                              color: isSel ? kAccentBright : kFaint,
-                              size: 20,
-                            ),
-                          ],
-                        ),
-                      ),
+                          ),
+                        );
+                      },
                     ),
-                  );
-                },
-              ),
             ),
             Container(
               decoration: const BoxDecoration(
@@ -6328,6 +6571,7 @@ class _TemplatesPageState extends State<TemplatesPage> {
 }
 
 // ---- Select contacts ----
+
 
 class SelectContactsPage extends StatefulWidget {
   final CampaignDraft draft;
@@ -11990,6 +12234,3 @@ Future<bool> startLeadTextSubscription(BuildContext context) async {
     return false;
   }
 }
-
-
-

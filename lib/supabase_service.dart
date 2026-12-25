@@ -24,6 +24,44 @@ class SupabaseService {
   static SupabaseClient get _db => Supabase.instance.client;
 
   static User? get currentUser => _db.auth.currentUser;
+    // Custom message templates
+  static Future<List<Map<String, dynamic>>> fetchMessageTemplates() async {
+    final rows = await _db
+        .from('message_templates')
+        .select()
+        .eq('user_id', _uid)
+        .order('created_at', ascending: false);
+
+    return List<Map<String, dynamic>>.from(rows);
+  }
+
+  static Future<void> saveMessageTemplate({
+    String? id,
+    required String name,
+    required String blurb,
+    required String channel,
+    required String subject,
+    required String body,
+  }) async {
+    await _db.from('message_templates').upsert({
+      if (id != null) 'id': id,
+      'user_id': _uid,
+      'name': name,
+      'blurb': blurb,
+      'channel': channel,
+      'subject': subject,
+      'body': body,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+  }
+
+  static Future<void> deleteMessageTemplate(String id) async {
+    await _db
+        .from('message_templates')
+        .delete()
+        .eq('id', id)
+        .eq('user_id', _uid);
+  }
   static Future<({Set<String> emails, Set<String> phones})>
     findExistingCsvContacts({
   List<String> emails = const [],
